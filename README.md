@@ -39,3 +39,13 @@ npm run design:import -- <that folder>
 ```
 
 This overwrites those files, so hand edits to them are lost. Put app-only code elsewhere.
+
+## Deploy
+
+The live site is https://omnimind-labs.github.io/erooms/ (GitHub Pages, served from the `gh-pages` branch).
+
+```
+npm run deploy
+```
+
+This builds the app and publishes `dist/` to `gh-pages`. Pushing to `main` alone does not update the site.
