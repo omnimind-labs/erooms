@@ -1,0 +1,24 @@
+/* App shell only. Everything the screens themselves use is in tokens.css. */
+html, body, #root { min-height: 100%; }
+body { margin: 0; background: var(--day-paper); }
+
+.home { min-height: 100vh; background: var(--day-paper); color: var(--day-ink); padding: var(--space-7) var(--space-5) var(--space-8); }
+.home-in { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-7); }
+.home h1 { font-size: var(--text-3xl); font-weight: 750; }
+.home h2 { font-size: var(--text-xl); }
+.home-lede { font-size: var(--text-lg); color: var(--day-ink-soft); max-width: 60ch; }
+.home-start { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--space-5); }
+.home-card { background: var(--day-surface); border: 1.5px solid var(--day-line); border-radius: var(--radius-l); padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-3); align-items: flex-start; }
+.home-card p { color: var(--day-ink-soft); flex: 1; }
+.home-row { display: flex; gap: var(--space-3); flex-wrap: wrap; }
+.home-section { display: flex; flex-direction: column; gap: var(--space-4); }
+.home-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: var(--space-3); }
+.home-list a { display: flex; flex-direction: column; gap: 4px; min-height: 64px; padding: var(--space-3) var(--space-4); background: var(--day-surface); border: 1.5px solid var(--day-line); border-radius: var(--radius-m); color: var(--day-ink); text-decoration: none; font-weight: 650; line-height: 1.25; }
+.home-list a:hover { background: var(--day-tint); border-color: var(--day-primary); }
+.home-list .label { color: var(--day-ink-soft); font-weight: 500; }
+
+/* A fixed-size screen (phone, scene) shown on its own */
+.stage { min-height: 100vh; background: #06100F; display: flex; flex-direction: column; align-items: center; gap: var(--space-4); padding: var(--space-5); overflow: auto; }
+.stage-bar { align-self: stretch; display: flex; align-items: center; gap: var(--space-4); color: #DCE8E3; font-family: var(--font-body); font-size: var(--text-sm); }
+.stage-bar a { color: #DCE8E3; min-height: 44px; display: inline-flex; align-items: center; text-underline-offset: 3px; }
+.stage-frame { flex: none; position: relative; overflow: hidden; }
