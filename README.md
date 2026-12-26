@@ -15,7 +15,8 @@ npm run dev
 
 | Route | What it shows |
 | --- | --- |
-| `#/` | Start page, with a link to every screen of the design |
+| `#/` | Animated intro with the student and professor choices |
+| `#/screens` | A link to every screen of the design |
 | `#/professor` | Professor app, from sign-in |
 | `#/play/simlab`, `#/play/pharmacy`, `#/play/haunted` | Student game, full window |
 | `#/screens/<id>` | One design screen in the state the design shows, for example `#/screens/Z09` |

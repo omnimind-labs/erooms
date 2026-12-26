@@ -22,3 +22,46 @@ body { margin: 0; background: var(--day-paper); }
 .stage-bar { align-self: stretch; display: flex; align-items: center; gap: var(--space-4); color: #DCE8E3; font-family: var(--font-body); font-size: var(--text-sm); }
 .stage-bar a { color: #DCE8E3; min-height: 44px; display: inline-flex; align-items: center; text-underline-offset: 3px; }
 .stage-frame { flex: none; position: relative; overflow: hidden; }
+
+/* Intro splash: the simulation lab at full window, with the two ways in along the floor */
+.splash { position: relative; height: 100vh; height: 100dvh; min-height: 600px; overflow: hidden; background: var(--night-bg); color: var(--night-ink); }
+.splash[data-playing="true"] { cursor: pointer; }
+.splash-room { position: absolute; inset: 0; }
+.splash-scrim { position: absolute; inset: auto 0 0; height: 68%; pointer-events: none; background: linear-gradient(to top, var(--night-bg) 8%, color-mix(in srgb, var(--night-bg) 78%, transparent) 46%, transparent); }
+.splash-top { position: absolute; top: var(--space-5); right: var(--space-5); display: flex; gap: var(--space-3); flex-wrap: wrap; justify-content: flex-end; }
+.splash-top .btn { background: color-mix(in srgb, var(--night-bg) 70%, transparent); }
+.splash-in { position: absolute; inset: auto 0 0; margin: 0 auto; max-width: 1280px; padding: var(--space-6) var(--space-7) var(--space-7); display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-6) var(--space-7); }
+.splash-brand { display: flex; flex-direction: column; gap: var(--space-4); flex: 1 1 380px; }
+/* The exit code fills in under the door, then moves up to the corner like the game's own counter */
+.splash-code { position: absolute; left: 50%; bottom: 13%; transform: translateX(-50%) scale(1.5); display: flex; gap: var(--space-2); perspective: 400px; transition: left .8s var(--ease-out), bottom .8s var(--ease-out), transform .8s var(--ease-out); }
+.splash[data-playing="false"] .splash-code { left: var(--space-5); bottom: calc(100% - var(--space-5) - 46px); transform: none; }
+.splash-code .digit:not([data-on="true"]) { background: color-mix(in srgb, var(--night-bg) 60%, transparent); }
+.splash h1 { font-size: clamp(64px, 11vw, 148px); font-weight: 750; line-height: .9; letter-spacing: -0.035em; }
+.splash-lede { font-size: var(--text-lg); color: var(--night-ink-soft); max-width: 36ch; }
+.splash-go { display: flex; flex-wrap: wrap; gap: var(--space-4); flex: 0 1 auto; }
+.splash-way { flex: 1 1 250px; min-height: 112px; padding: var(--space-5); border-radius: var(--radius-l); display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; text-decoration: none; line-height: 1.25; transition: transform var(--move-quick) var(--ease-out), box-shadow var(--move-quick); }
+.splash-way strong { font-family: var(--font-display); font-size: var(--text-xl); font-weight: 750; letter-spacing: -0.01em; white-space: nowrap; }
+.splash-way span { font-size: var(--text-sm); }
+.splash-student { background: var(--lamp); color: var(--lamp-ink); }
+.splash-professor { background: var(--day-paper); color: var(--day-ink); }
+.splash-professor span { color: var(--day-ink-soft); }
+.splash-way:hover { transform: translateY(-4px); }
+.splash-student:hover { box-shadow: 0 14px 44px color-mix(in srgb, var(--lamp) 45%, transparent); }
+.splash-professor:hover { box-shadow: 0 14px 44px color-mix(in srgb, var(--day-paper) 30%, transparent); }
+.splash :is(a, button):focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+
+/* The one reveal: the name, the sentence and the choices rise after the door opens */
+.splash-late[data-shown="false"] { visibility: hidden; }
+.splash-late[data-shown="true"] { animation: splash-rise .7s var(--ease-out) both; }
+.splash-lede.splash-late { animation-delay: .1s; }
+.splash-go.splash-late { animation-delay: .22s; }
+@keyframes splash-rise { from { opacity: 0; transform: translateY(26px); } }
+@media (prefers-reduced-motion: reduce) { .splash-code { transition: none; } .splash-late[data-shown="true"] { animation: none; } .splash-way { transition: none; } .splash-way:hover { transform: none; } }
+
+@media (max-width: 720px) {
+  .splash-in { padding: var(--space-5); gap: var(--space-5); }
+  .splash-go { flex: 1 1 100%; gap: var(--space-3); }
+  .splash-way { min-height: 0; padding: var(--space-4) var(--space-5); }
+  .splash-top { top: var(--space-3); right: var(--space-3); }
+  .splash[data-playing="false"] .splash-code { left: var(--space-3); bottom: calc(100% - var(--space-3) - 46px - 56px); }
+}

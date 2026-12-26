@@ -4,13 +4,15 @@ import StudentGame from './components/StudentGame.jsx';
 import Scene from './components/Scene.jsx';
 import SceneDesk from './components/SceneDesk.jsx';
 import StyleGuide from './components/StyleGuide.jsx';
+import Splash from './Splash.jsx';
 import { SCREENS, SECTIONS } from './screens.js';
 
 const COMPONENTS = { ProfessorApp, StudentGame, Scene, SceneDesk, StyleGuide };
 const THEMES = ['simlab', 'pharmacy', 'haunted'];
 
 /* Routes live in the hash, so the app works from any static host:
-   #/                 home
+   #/                 animated intro with the student and professor choices
+   #/screens          list of every screen of the design
    #/professor        the professor app, from sign-in
    #/play/<theme>     the student game, full window
    #/screens/<id>     one screen of the design, in the state the design shows */
@@ -25,7 +27,7 @@ function useRoute() {
   return route;
 }
 
-function Home() {
+function ScreenIndex() {
   return (
     <main className="er home">
       <div className="home-in">
@@ -75,7 +77,7 @@ function Screen({ id }) {
   if (screen.fill) return <div style={{ minHeight: '100vh' }}><C key={id} {...screen.props} /></div>;
   return (
     <div className="stage">
-      <div className="stage-bar"><a href="#/">All screens</a><span>{screen.title}</span></div>
+      <div className="stage-bar"><a href="#/screens">All screens</a><span>{screen.title}</span></div>
       <div className="stage-frame" style={{ width: screen.w, height: screen.h }}><C key={id} {...screen.props} /></div>
     </div>
   );
@@ -94,9 +96,9 @@ function Missing() {
 
 export default function App() {
   const [page, arg] = useRoute();
-  if (!page) return <Home />;
+  if (!page) return <Splash />;
   if (page === 'professor') return <ProfessorApp />;
   if (page === 'play') { const theme = THEMES.includes(arg) ? arg : 'simlab'; return <StudentGame key={theme} theme={theme} w="100%" h="100vh" />; }
-  if (page === 'screens') return <Screen id={arg} />;
+  if (page === 'screens') return arg ? <Screen id={arg} /> : <ScreenIndex />;
   return <Missing />;
 }
