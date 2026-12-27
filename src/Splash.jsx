@@ -11,9 +11,10 @@ const END = DOOR + 1;
 const BEAT = { dark: 800, object: 430, door: 560, choices: 950 };
 const SEEN = 'erooms-intro-seen';
 
+/* The intro plays once per browser tab on every device. Where the device asks for reduced
+   motion, tokens.css removes all animation, so the same steps appear without movement. */
 function startStep() {
   try {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return END;
     if (window.sessionStorage.getItem(SEEN)) return END;
   } catch (x) {}
   return 0;
@@ -55,10 +56,7 @@ export default function Splash() {
         {playing ? (
           <button type="button" className="btn btn-night btn-small" onClick={() => setStep(END)}>Skip intro</button>
         ) : (
-          <>
-            <button type="button" className="btn btn-night btn-small" onClick={() => setStep(0)}>Replay intro</button>
-            <a className="btn btn-night btn-small" href="#/screens">See every screen</a>
-          </>
+          <button type="button" className="btn btn-night btn-small" onClick={() => setStep(0)}>Replay intro</button>
         )}
       </div>
 
