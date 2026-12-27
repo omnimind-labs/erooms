@@ -5,6 +5,7 @@ import Scene from './components/Scene.jsx';
 import SceneDesk from './components/SceneDesk.jsx';
 import StyleGuide from './components/StyleGuide.jsx';
 import Splash from './Splash.jsx';
+import Promo from './Promo.jsx';
 import { SCREENS, SECTIONS } from './screens.js';
 
 const COMPONENTS = { ProfessorApp, StudentGame, Scene, SceneDesk, StyleGuide };
@@ -15,6 +16,7 @@ const THEMES = ['simlab', 'pharmacy', 'haunted'];
    #/screens          list of every screen of the design
    #/professor        the professor app, from sign-in
    #/play/<theme>     the student game, full window
+   #/promo            the promo video as a page, recorded by tools/record-promo.mjs
    #/screens/<id>     one screen of the design, in the state the design shows */
 function useRoute() {
   const read = () => window.location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
@@ -99,6 +101,7 @@ export default function App() {
   if (!page) return <Splash />;
   if (page === 'professor') return <ProfessorApp />;
   if (page === 'play') { const theme = THEMES.includes(arg) ? arg : 'simlab'; return <StudentGame key={theme} theme={theme} w="100%" h="100vh" />; }
+  if (page === 'promo') return <Promo />;
   if (page === 'screens') return arg ? <Screen id={arg} /> : <ScreenIndex />;
   return <Missing />;
 }

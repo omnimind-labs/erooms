@@ -20,6 +20,7 @@ npm run dev
 | `#/professor` | Professor app, from sign-in |
 | `#/play/simlab`, `#/play/pharmacy`, `#/play/haunted` | Student game, full window |
 | `#/screens/<id>` | One design screen in the state the design shows, for example `#/screens/Z09` |
+| `#/promo` | The promo video as a page, drawn for a 1280 × 720 window. Not linked from the site |
 
 ## Layout
 
@@ -50,3 +51,13 @@ npm run deploy
 ```
 
 This builds the app and publishes `dist/` to `gh-pages`. Pushing to `main` alone does not update the site.
+
+## Promo video
+
+The intro page has a "Watch the video" button that plays `public/promo.mp4`. The video is a recording of the `#/promo` page, whose shots and captions are the `SHOTS` list at the top of `src/Promo.jsx`. After changing them, record it again:
+
+```
+npm run promo
+```
+
+This needs Chrome and ffmpeg on the computer. It rewrites `public/promo.mp4` and `public/promo-poster.jpg`, so run `npm run deploy` afterwards to publish the new video.

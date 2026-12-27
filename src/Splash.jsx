@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import SceneDesk from './components/SceneDesk.jsx';
 
 /* The intro plays the product in miniature: five objects in the room light up, each gives one
@@ -23,6 +23,10 @@ function startStep() {
 export default function Splash() {
   const [step, setStep] = useState(startStep);
   const playing = step < END;
+  /* The promo video opens in a dialog and is only loaded once someone asks for it. */
+  const [watching, setWatching] = useState(false);
+  const dialog = useRef(null);
+  useEffect(() => { if (watching && dialog.current && !dialog.current.open) dialog.current.showModal(); }, [watching]);
 
   useEffect(() => {
     if (!playing) {
@@ -70,6 +74,12 @@ export default function Splash() {
         <div className="splash-brand">
           <h1 className="splash-late" data-shown={!playing}>eRooms</h1>
           <p className="splash-late splash-lede" data-shown={!playing}>Escape rooms made from your course material. Every right answer is one number closer to the door.</p>
+          <div className="splash-late splash-watch" data-shown={!playing}>
+            <button type="button" className="btn btn-night" onClick={() => setWatching(true)}>
+              <svg width="12" height="14" viewBox="0 0 12 14" aria-hidden="true"><path d="M0 0l12 7-12 7z" fill="currentColor" /></svg>
+              Watch the video
+            </button>
+          </div>
         </div>
         <nav className="splash-go splash-late" data-shown={!playing} aria-label="Choose how you use eRooms">
           <a className="splash-way splash-student" href="#/play/simlab">
@@ -82,6 +92,13 @@ export default function Splash() {
           </a>
         </nav>
       </div>
+
+      {watching ? (
+        <dialog ref={dialog} className="splash-video" aria-label="eRooms video" onClose={() => setWatching(false)} onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
+          <form method="dialog"><button className="btn btn-night btn-small">Close</button></form>
+          <video src="./promo.mp4" poster="./promo-poster.jpg" controls autoPlay playsInline />
+        </dialog>
+      ) : null}
     </main>
   );
 }
