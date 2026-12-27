@@ -11,7 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseDocument } from 'htmlparser2';
 import prettier from 'prettier';
-import { useVaultDoor, VAULT_IMPORT } from './vault-door.mjs';
+import { useGameParts, PARTS_IMPORT } from './game-parts.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const srcDir = process.argv[2];
@@ -216,10 +216,10 @@ async function writeComponent(designName) {
   js = js.slice(0, end) + '\nrender() {\nconst vals = this.renderVals();\nreturn (' + jsx + ');\n}\n}' + js.slice(end + 1);
   const head = ['/* Imported from the eRooms design (' + file + ') by tools/dc-to-jsx.mjs. */', "import React from 'react';",
     ...[...imports].filter((x) => x !== name).map((x) => 'import ' + x + " from './" + x + ".jsx';"),
-    ...(name === 'StudentGame' ? [VAULT_IMPORT] : [])].join('\n');
+    ...(name === 'StudentGame' ? [PARTS_IMPORT] : [])].join('\n');
   const style = { parser: 'babel', printWidth: 140, singleQuote: true };
   let code = await prettier.format(head + '\n\n' + js, style);
-  if (name === 'StudentGame') code = await prettier.format(useVaultDoor(code), style);
+  if (name === 'StudentGame') code = await prettier.format(useGameParts(code), style);
   fs.writeFileSync(path.join(root, 'src/components', name + '.jsx'), code);
   console.log(name + '.jsx', (code.length / 1024).toFixed(0) + ' KB');
 }

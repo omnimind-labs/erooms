@@ -1,5 +1,6 @@
-/* The design's exit door is a plain form. The app uses the vault keypad instead (src/ExitDoor.jsx),
-   so dc-to-jsx.mjs runs this on StudentGame.jsx after each import. */
+/* Two parts of the design are swapped for the app's own, so dc-to-jsx.mjs runs this on
+   StudentGame.jsx after each import: the exit door becomes the vault keypad (src/ExitDoor.jsx),
+   and the review list becomes one card at a time (src/ReviewCards.jsx). */
 const DOOR = `{vals.sheetDoor ? (
   <div className="n-sheetwrap">
     <section role="dialog" aria-label="Exit door" className="n-sheet skin-device">
@@ -21,9 +22,15 @@ const DOOR = `{vals.sheetDoor ? (
 ) : null}
 `;
 
-export function useVaultDoor(code) {
+const REVIEW = `{vals.hasMissed ? <ReviewCards items={vals.missed} title={vals.reviewTitle} /> : null}
+`;
+
+export function useGameParts(code) {
   const from = code.indexOf('{vals.sheetDoor ? ('), to = code.indexOf('{vals.sheetMenu ? (');
   if (from < 0 || to < from) throw new Error('StudentGame: the exit door was not found, so the vault keypad could not be put in');
-  return code.slice(0, from) + DOOR + code.slice(to);
+  code = code.slice(0, from) + DOOR + code.slice(to);
+  const a = code.indexOf('{vals.hasMissed ? ('), b = code.indexOf('{vals.noMissed ? (');
+  if (a < 0 || b < a) throw new Error('StudentGame: the review list was not found, so the review cards could not be put in');
+  return code.slice(0, a) + REVIEW + code.slice(b);
 }
-export const VAULT_IMPORT = "import ExitDoor from '../ExitDoor.jsx';";
+export const PARTS_IMPORT = "import ExitDoor from '../ExitDoor.jsx';\nimport ReviewCards from '../ReviewCards.jsx';";

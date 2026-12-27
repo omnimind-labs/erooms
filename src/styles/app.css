@@ -24,16 +24,16 @@ body { margin: 0; background: var(--day-paper); }
 .stage-frame { flex: none; position: relative; overflow: hidden; }
 
 /* Intro splash: the simulation lab at full window, with the two ways in along the floor */
-.splash { position: relative; height: 100vh; height: 100dvh; min-height: 600px; overflow: hidden; background: var(--night-bg); color: var(--night-ink); }
+.splash { --u: max(1px, min(100vw / 1280, 100vh / 760)); position: fixed; inset: 0; overflow: hidden; background: var(--night-bg); color: var(--night-ink); }
 .splash-room { position: absolute; inset: 0; }
 .splash-scrim { position: absolute; inset: auto 0 0; height: 68%; pointer-events: none; background: linear-gradient(to top, var(--night-bg) 8%, color-mix(in srgb, var(--night-bg) 78%, transparent) 46%, transparent); }
 .splash-top { position: absolute; top: var(--space-5); right: var(--space-5); display: flex; gap: var(--space-3); flex-wrap: wrap; justify-content: flex-end; }
 .splash-top .btn { background: color-mix(in srgb, var(--night-bg) 70%, transparent); }
 .splash-in { position: absolute; inset: auto 0 0; margin: 0 auto; max-width: 1280px; padding: var(--space-6) var(--space-7) var(--space-7); display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-6) var(--space-7); }
-.splash-brand { display: flex; flex-direction: column; gap: var(--space-4); flex: 1 1 380px; }
+.splash-brand { display: flex; flex-direction: column; gap: var(--space-4); flex: 1 1 min(380px, 100%); min-width: 0; }
 /* The exit code sits in the corner like the game's own counter */
 .splash-code { position: absolute; left: var(--space-5); top: var(--space-5); display: flex; gap: var(--space-2); }
-.splash h1 { font-size: clamp(64px, 11vw, 148px); font-weight: 750; line-height: .9; letter-spacing: -0.035em; }
+.splash h1 { font-size: clamp(48px, min(20vw, 11vw + 22px), 148px); font-weight: 750; line-height: .9; letter-spacing: -0.035em; }
 .splash-lede { font-size: var(--text-lg); color: var(--night-ink-soft); max-width: 36ch; }
 .splash-go { display: flex; flex-wrap: wrap; gap: var(--space-4); flex: 0 1 auto; }
 .splash-way { flex: 1 1 250px; min-height: 112px; padding: var(--space-5); border-radius: var(--radius-l); display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; text-decoration: none; line-height: 1.25; transition: transform var(--move-quick) var(--ease-out), box-shadow var(--move-quick); }
@@ -61,6 +61,57 @@ body { margin: 0; background: var(--day-paper); }
   .splash-way { min-height: 0; padding: var(--space-4) var(--space-5); }
   .splash-top { top: var(--space-3); right: var(--space-3); }
   .splash-code { left: var(--space-3); top: calc(var(--space-3) + 56px); }
+}
+
+/* Drawn larger on a big window (--u is one design pixel), and packed tighter on a short one. */
+@media (min-width: 1100px) and (min-height: 700px) {
+  .splash h1 { font-size: calc(var(--u) * 132); }
+  .splash-in { max-width: calc(var(--u) * 1240); padding: calc(var(--u) * 24) calc(var(--u) * 48) calc(var(--u) * 48); gap: calc(var(--u) * 48); flex-wrap: nowrap; }
+  .splash-lede { font-size: calc(var(--u) * 21); }
+  .splash-go { gap: calc(var(--u) * 16); flex: none; }
+  .splash-way { flex: none; width: calc(var(--u) * 292); min-height: calc(var(--u) * 116); padding: calc(var(--u) * 22); border-radius: calc(var(--u) * 18); }
+  .splash-way strong { font-size: calc(var(--u) * 28); }
+  .splash-way span { font-size: calc(var(--u) * 15); }
+  .splash-top .btn { font-size: calc(var(--u) * 15); min-height: calc(var(--u) * 44); padding: 0 calc(var(--u) * 14); }
+  .splash-code .digit { width: calc(var(--u) * 38); height: calc(var(--u) * 46); font-size: calc(var(--u) * 24); }
+}
+@media (max-height: 600px) {
+  .splash h1 { font-size: clamp(44px, 17vh, 90px); }
+  .splash-in { padding: 16px 24px; gap: 12px 24px; }
+  .splash-brand { flex: 1 1 240px; gap: 8px; }
+  .splash-lede { font-size: 16px; }
+  .splash-way { min-height: 0; padding: 12px 16px; flex-basis: 170px; }
+  .splash-way strong { font-size: 21px; }
+}
+@media (max-height: 340px) { .splash-lede, .splash-way span { display: none; } }
+
+/* The student game (src/GameFit.jsx): fills the window and never scrolls the page. */
+html:has(.game), html:has(.splash) { overflow: hidden; overscroll-behavior: none; }
+.game { position: fixed; top: 0; left: 0; zoom: var(--game-zoom, 1); width: calc(100vw / var(--game-zoom, 1)); height: calc(100vh / var(--game-zoom, 1)); height: calc(100dvh / var(--game-zoom, 1)); overflow: hidden; background: var(--night-bg); }
+.game > div, .game > div > div { height: 100%; }
+.review { display: flex; flex-direction: column; gap: 12px; }
+.review-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.review h2 { font-size: 22px; }
+.review-nav { display: flex; align-items: center; gap: 10px; white-space: nowrap; font-size: var(--text-sm); }
+.review-card { background: var(--sheet); color: var(--sheet-ink); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.review-card b { color: var(--ok); font-weight: 650; }
+/* Tight: less picture and padding, wider panels, before anything has to shrink. */
+.game[data-tight] .n-page { padding-top: 14px !important; padding-bottom: 14px !important; gap: 12px !important; }
+.game[data-tight] .n-sheet { padding: 12px 18px 14px; gap: 9px; max-height: 100%; }
+.game[data-tight] .night:not([data-wide="true"]) .n-sheetwrap { padding: 8px 8px 0; }
+@media (max-aspect-ratio: 5/4) {
+  .game[data-tight] .n-cover { height: 20% !important; min-height: 0 !important; }
+}
+@media (min-aspect-ratio: 5/4) {
+  .game[data-tight] .n-land > .n-cover { width: 34%; }
+  .game[data-tight] .night:not([data-wide="true"]) .n-land > .n-cover { height: auto !important; min-height: 0 !important; }
+  .game[data-tight] .n-page { max-width: 760px; }
+  /* A phone on its side: a puzzle runs in two columns. (A laptop has its own side panel.) */
+  .game[data-tight] .night:not([data-wide="true"]) .n-sheet { max-width: 1000px; }
+  .game[data-tight] .night:not([data-wide="true"]) .n-sheet:not(:has(.vk)) { display: block; columns: 2; column-gap: 28px; }
+  .game[data-tight] .night:not([data-wide="true"]) .n-sheet:not(:has(.vk)) > * { break-inside: avoid; margin-bottom: 9px; }
+  .game[data-tight] .night:not([data-wide="true"]) .n-sheet:not(:has(.vk)) > .btn { width: 100%; }
+  .game[data-tight] .night:not([data-wide="true"]) .n-sheet:not(:has(.vk)) > :first-child { column-span: all; }
 }
 
 /* The promo video page (src/Promo.jsx), drawn at 1280 x 720. */

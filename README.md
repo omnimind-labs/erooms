@@ -33,6 +33,8 @@ npm run dev
 - `src/App.jsx`, `src/Splash.jsx`, `src/styles/app.css`: routing and the landing page.
 - `src/lib/intro.js`: the landing page's animated intro. WebGL particles, no video and no libraries. Plays once per tab; Reduce Motion skips it.
 - `src/lib/vault.js`, `src/ExitDoor.jsx`, `src/styles/vault.css`: the exit door's vault keypad.
+- `src/GameFit.jsx`: makes the student game fill the window at any size with no scrolling. It draws the game larger on big windows, and tightens then shrinks a screen that is too tall.
+- `src/ReviewCards.jsx`: the missed questions at the end of a game, one card at a time.
 
 ## Updating from the design
 
@@ -42,7 +44,7 @@ The components, `screens.js` and `tokens.css` are written by `tools/dc-to-jsx.mj
 npm run design:import -- <that folder>
 ```
 
-This overwrites those files, so hand edits to them are lost. Put app-only code elsewhere. The one exception is the exit door: `tools/vault-door.mjs` puts the vault keypad into `StudentGame.jsx` on every import.
+This overwrites those files, so hand edits to them are lost. Put app-only code elsewhere. The exceptions are the vault keypad and the end-of-game review cards: `tools/game-parts.mjs` puts both into `StudentGame.jsx` on every import.
 
 ## Deploy
 
