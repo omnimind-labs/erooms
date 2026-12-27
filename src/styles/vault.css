@@ -82,3 +82,10 @@
 /* Inside the game's sheet: let the door swing past the panel instead of adding a scrollbar. */
 .n-sheet:has(> .vk-host > .vk[data-state=ok]){overflow:visible}
 .vk-host{width:100%;margin:auto 0}
+
+/* Short, wide windows: the code and message sit beside the keypad instead of above it. */
+@media (min-aspect-ratio: 5/4) {
+  .game[data-tight] .night:not([data-wide="true"]) .vk { max-width: 940px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 480px); column-gap: 24px; align-content: center; }
+  .game[data-tight] .night:not([data-wide="true"]) .vk > :not(.vk-frame):not(.vk-sky):not(.vk-sr) { grid-column: 1; }
+  .game[data-tight] .night:not([data-wide="true"]) .vk > .vk-frame { grid-column: 2; grid-row: 1 / span 4; }
+}

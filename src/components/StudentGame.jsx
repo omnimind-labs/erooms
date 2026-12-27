@@ -3,6 +3,7 @@ import React from 'react';
 import Scene from './Scene.jsx';
 import SceneDesk from './SceneDesk.jsx';
 import ExitDoor from '../ExitDoor.jsx';
+import ReviewCards from '../ReviewCards.jsx';
 
 const TN = {
   dose: 'Dose lock',
@@ -764,7 +765,7 @@ export default class StudentGame extends React.Component {
             grab: (e) => {
               if (over) return;
               e.preventDefault();
-              this.dr = { i, y: e.clientY };
+              this.dr = { i, y: e.clientY / (e.currentTarget.currentCSSZoom || 1) };
               try {
                 e.currentTarget.setPointerCapture(e.pointerId);
               } catch (x) {}
@@ -773,7 +774,7 @@ export default class StudentGame extends React.Component {
             drag: (e) => {
               const d = this.dr;
               if (!d) return;
-              const dy = e.clientY - d.y;
+              const dy = e.clientY / (e.currentTarget.currentCSSZoom || 1) - d.y;
               if (Math.abs(dy) > 36) {
                 const j = d.i + Math.sign(dy);
                 if (j >= 0 && j < n) {
@@ -2137,38 +2138,7 @@ export default class StudentGame extends React.Component {
                             </button>
                           </>
                         ) : null}
-                        {vals.hasMissed ? (
-                          <>
-                            <section style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                              <h2 style={{ fontSize: '22px' }}>{vals.reviewTitle}</h2>
-                              <ul style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                                {(vals.missed ?? []).map((m, i1) => (
-                                  <React.Fragment key={i1}>
-                                    <li
-                                      className="skin-paper"
-                                      style={{
-                                        background: 'var(--sheet)',
-                                        color: 'var(--sheet-ink)',
-                                        borderRadius: '12px',
-                                        padding: '16px',
-                                        display: 'flex',
-                                        flexDirection: 'column',
-                                        gap: '8px',
-                                      }}
-                                    >
-                                      <strong>{m?.prompt}</strong>
-                                      <p>
-                                        <span style={{ fontWeight: '650', color: 'var(--ok)' }}>{'Answer: '}</span>
-                                        {m?.answer}
-                                      </p>
-                                      <p>{m?.expl}</p>
-                                    </li>
-                                  </React.Fragment>
-                                ))}
-                              </ul>
-                            </section>
-                          </>
-                        ) : null}
+                        {vals.hasMissed ? <ReviewCards items={vals.missed} title={vals.reviewTitle} /> : null}
                         {vals.noMissed ? (
                           <>
                             <p>{'You got every question right the first time. Nothing to review.'}</p>

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import ProfessorApp from './components/ProfessorApp.jsx';
 import StudentGame from './components/StudentGame.jsx';
+import GameFit from './GameFit.jsx';
 import Scene from './components/Scene.jsx';
 import SceneDesk from './components/SceneDesk.jsx';
 import StyleGuide from './components/StyleGuide.jsx';
@@ -100,7 +101,7 @@ export default function App() {
   const [page, arg] = useRoute();
   if (!page) return <Splash />;
   if (page === 'professor') return <ProfessorApp />;
-  if (page === 'play') { const theme = THEMES.includes(arg) ? arg : 'simlab'; return <StudentGame key={theme} theme={theme} w="100%" h="100vh" />; }
+  if (page === 'play') { const theme = THEMES.includes(arg) ? arg : 'simlab'; return <GameFit key={theme} theme={theme} />; }
   if (page === 'promo') return <Promo />;
   if (page === 'screens') return arg ? <Screen id={arg} /> : <ScreenIndex />;
   return <Missing />;
