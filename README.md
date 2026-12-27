@@ -43,7 +43,7 @@ This overwrites those files, so hand edits to them are lost. Put app-only code e
 
 ## Deploy
 
-The live site is https://omnimind-labs.github.io/erooms/ (GitHub Pages, served from the `gh-pages` branch).
+The live site is https://erooms.digital (GitHub Pages, served from the `gh-pages` branch). `public/CNAME` keeps the domain attached on every deploy.
 
 ```
 npm run deploy
