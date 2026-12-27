@@ -31,6 +31,8 @@ export function useGameParts(code) {
   code = code.slice(0, from) + DOOR + code.slice(to);
   const a = code.indexOf('{vals.hasMissed ? ('), b = code.indexOf('{vals.noMissed ? (');
   if (a < 0 || b < a) throw new Error('StudentGame: the review list was not found, so the review cards could not be put in');
-  return code.slice(0, a) + REVIEW + code.slice(b);
+  code = code.slice(0, a) + REVIEW + code.slice(b);
+  /* Dragging counts in design pixels, and src/GameFit.jsx draws the game larger or smaller. */
+  return code.replaceAll('e.clientY', 'e.clientY / (e.currentTarget.currentCSSZoom || 1)');
 }
 export const PARTS_IMPORT = "import ExitDoor from '../ExitDoor.jsx';\nimport ReviewCards from '../ReviewCards.jsx';";

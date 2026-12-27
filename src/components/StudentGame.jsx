@@ -765,7 +765,7 @@ export default class StudentGame extends React.Component {
             grab: (e) => {
               if (over) return;
               e.preventDefault();
-              this.dr = { i, y: e.clientY };
+              this.dr = { i, y: e.clientY / (e.currentTarget.currentCSSZoom || 1) };
               try {
                 e.currentTarget.setPointerCapture(e.pointerId);
               } catch (x) {}
@@ -774,7 +774,7 @@ export default class StudentGame extends React.Component {
             drag: (e) => {
               const d = this.dr;
               if (!d) return;
-              const dy = e.clientY - d.y;
+              const dy = e.clientY / (e.currentTarget.currentCSSZoom || 1) - d.y;
               if (Math.abs(dy) > 36) {
                 const j = d.i + Math.sign(dy);
                 if (j >= 0 && j < n) {
