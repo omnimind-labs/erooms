@@ -30,7 +30,9 @@ npm run dev
 - `src/components/StyleGuide.jsx`: tokens and components on one page.
 - `src/styles/tokens.css`: every design token and shared class. Screens use these and inline styles only.
 - `src/screens.js`: the design's 67 artboards as data (component, starting state, size).
-- `src/App.jsx`, `src/styles/app.css`: routing and the start page.
+- `src/App.jsx`, `src/Splash.jsx`, `src/styles/app.css`: routing and the landing page.
+- `src/lib/intro.js`: the landing page's animated intro. WebGL particles, no video and no libraries. Plays once per tab; Reduce Motion skips it.
+- `src/lib/vault.js`, `src/ExitDoor.jsx`, `src/styles/vault.css`: the exit door's vault keypad.
 
 ## Updating from the design
 
@@ -40,7 +42,7 @@ The components, `screens.js` and `tokens.css` are written by `tools/dc-to-jsx.mj
 npm run design:import -- <that folder>
 ```
 
-This overwrites those files, so hand edits to them are lost. Put app-only code elsewhere.
+This overwrites those files, so hand edits to them are lost. Put app-only code elsewhere. The one exception is the exit door: `tools/vault-door.mjs` puts the vault keypad into `StudentGame.jsx` on every import.
 
 ## Deploy
 
@@ -54,7 +56,7 @@ This builds the app and publishes `dist/` to `gh-pages`. Pushing to `main` alone
 
 ## Promo video
 
-The intro page has a "Watch the video" button that plays `public/promo.mp4`. The video is a recording of the `#/promo` page, whose shots and captions are the `SHOTS` list at the top of `src/Promo.jsx`. After changing them, record it again:
+`public/promo.mp4` is not linked from the site; the animated intro took its place. The video is a recording of the `#/promo` page, whose shots and captions are the `SHOTS` list at the top of `src/Promo.jsx`. After changing them, record it again:
 
 ```
 npm run promo

@@ -25,17 +25,14 @@ body { margin: 0; background: var(--day-paper); }
 
 /* Intro splash: the simulation lab at full window, with the two ways in along the floor */
 .splash { position: relative; height: 100vh; height: 100dvh; min-height: 600px; overflow: hidden; background: var(--night-bg); color: var(--night-ink); }
-.splash[data-playing="true"] { cursor: pointer; }
 .splash-room { position: absolute; inset: 0; }
 .splash-scrim { position: absolute; inset: auto 0 0; height: 68%; pointer-events: none; background: linear-gradient(to top, var(--night-bg) 8%, color-mix(in srgb, var(--night-bg) 78%, transparent) 46%, transparent); }
 .splash-top { position: absolute; top: var(--space-5); right: var(--space-5); display: flex; gap: var(--space-3); flex-wrap: wrap; justify-content: flex-end; }
 .splash-top .btn { background: color-mix(in srgb, var(--night-bg) 70%, transparent); }
 .splash-in { position: absolute; inset: auto 0 0; margin: 0 auto; max-width: 1280px; padding: var(--space-6) var(--space-7) var(--space-7); display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-6) var(--space-7); }
 .splash-brand { display: flex; flex-direction: column; gap: var(--space-4); flex: 1 1 380px; }
-/* The exit code fills in under the door, then moves up to the corner like the game's own counter */
-.splash-code { position: absolute; left: 50%; bottom: 13%; transform: translateX(-50%) scale(1.5); display: flex; gap: var(--space-2); perspective: 400px; transition: left .8s var(--ease-out), bottom .8s var(--ease-out), transform .8s var(--ease-out); }
-.splash[data-playing="false"] .splash-code { left: var(--space-5); bottom: calc(100% - var(--space-5) - 46px); transform: none; }
-.splash-code .digit:not([data-on="true"]) { background: color-mix(in srgb, var(--night-bg) 60%, transparent); }
+/* The exit code sits in the corner like the game's own counter */
+.splash-code { position: absolute; left: var(--space-5); top: var(--space-5); display: flex; gap: var(--space-2); }
 .splash h1 { font-size: clamp(64px, 11vw, 148px); font-weight: 750; line-height: .9; letter-spacing: -0.035em; }
 .splash-lede { font-size: var(--text-lg); color: var(--night-ink-soft); max-width: 36ch; }
 .splash-go { display: flex; flex-wrap: wrap; gap: var(--space-4); flex: 0 1 auto; }
@@ -50,20 +47,20 @@ body { margin: 0; background: var(--day-paper); }
 .splash-professor:hover { box-shadow: 0 14px 44px color-mix(in srgb, var(--day-paper) 30%, transparent); }
 .splash :is(a, button):focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 
-/* The one reveal: the name, the sentence and the choices rise after the door opens */
+/* The sentence and the choices rise as the vault opens. The name is drawn by the intro itself. */
 .splash-late[data-shown="false"] { visibility: hidden; }
 .splash-late[data-shown="true"] { animation: splash-rise .7s var(--ease-out) both; }
 .splash-lede.splash-late { animation-delay: .1s; }
 .splash-go.splash-late { animation-delay: .22s; }
 @keyframes splash-rise { from { opacity: 0; transform: translateY(26px); } }
-@media (prefers-reduced-motion: reduce) { .splash-code { transition: none; } .splash-late[data-shown="true"] { animation: none; } .splash-way { transition: none; } .splash-way:hover { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .splash-late[data-shown="true"] { animation: none; } .splash-way { transition: none; } .splash-way:hover { transform: none; } }
 
 @media (max-width: 720px) {
   .splash-in { padding: var(--space-5); gap: var(--space-5); }
   .splash-go { flex: 1 1 100%; gap: var(--space-3); }
   .splash-way { min-height: 0; padding: var(--space-4) var(--space-5); }
   .splash-top { top: var(--space-3); right: var(--space-3); }
-  .splash[data-playing="false"] .splash-code { left: var(--space-3); bottom: calc(100% - var(--space-3) - 46px - 56px); }
+  .splash-code { left: var(--space-3); top: calc(var(--space-3) + 56px); }
 }
 
 /* The promo video page (src/Promo.jsx), drawn at 1280 x 720. */
@@ -81,12 +78,3 @@ body { margin: 0; background: var(--day-paper); }
 .promo-band { position: absolute; inset: auto 0 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 12px; padding: 0 72px; background: var(--night-bg); border-top: 3px solid var(--lamp); }
 .promo-band p { font-family: var(--font-display); font-size: 40px; font-weight: 650; line-height: 1.1; letter-spacing: -0.015em; }
 .promo-view[data-fit="true"] { background: var(--night-bg); }
-
-/* The promo video on the intro page. */
-.splash-watch { display: flex; }
-.splash-watch.splash-late { animation-delay: .18s; }
-.splash-watch .btn { display: inline-flex; align-items: center; gap: var(--space-2); }
-.splash-video { width: min(1120px, 94vw); max-width: none; margin: auto; padding: 0; border: 0; background: transparent; color: var(--night-ink); overflow: visible; }
-.splash-video::backdrop { background: color-mix(in srgb, var(--night-bg) 88%, transparent); }
-.splash-video form { display: flex; justify-content: flex-end; margin-bottom: var(--space-2); }
-.splash-video video { display: block; width: 100%; aspect-ratio: 16 / 9; background: var(--night-bg); border-radius: var(--radius-s); }
