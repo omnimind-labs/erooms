@@ -2,6 +2,7 @@
 import React from 'react';
 import Scene from './Scene.jsx';
 import SceneDesk from './SceneDesk.jsx';
+import ExitDoor from '../ExitDoor.jsx';
 
 const TN = {
   dose: 'Dose lock',
@@ -1989,83 +1990,23 @@ export default class StudentGame extends React.Component {
                         </>
                       ) : null}
                       {vals.sheetDoor ? (
-                        <>
-                          <div className="n-sheetwrap" onKeyDown={vals.escSheet}>
-                            <section role="dialog" aria-label="Exit door" className="n-sheet skin-device">
-                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
-                                <h2 data-sheet="" tabIndex="-1" style={{ fontSize: '24px' }}>
-                                  {vals.doorTitle}
-                                </h2>
-                                <button type="button" className="btn btn-night btn-small" onClick={vals.closeSheet}>
-                                  {'Back to the room'}
-                                </button>
-                              </div>
-                              <p style={{ color: 'var(--p-soft)' }}>{vals.doorNote}</p>
-                              <div role="img" aria-label={vals.codeAria} style={{ display: 'flex', gap: '8px', justifyContent: 'center' }}>
-                                {(vals.digits ?? []).map((d, i1) => (
-                                  <React.Fragment key={i1}>
-                                    <span className="digit" data-on={d?.on}>
-                                      {d?.v}
-                                    </span>
-                                  </React.Fragment>
-                                ))}
-                              </div>
-                              {vals.ready ? (
-                                <>
-                                  <form onSubmit={vals.tryDoor} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                                    <label htmlFor={vals.ids?.door} style={{ fontWeight: '650' }}>
-                                      {'Type the exit code'}
-                                    </label>
-                                    <input
-                                      className="input"
-                                      id={vals.ids?.door}
-                                      inputMode="numeric"
-                                      autoComplete="off"
-                                      value={vals.doorCode}
-                                      onChange={vals.setDoor}
-                                      aria-invalid={vals.doorBad}
-                                      style={{
-                                        fontFamily: 'var(--font-label)',
-                                        fontSize: '34px',
-                                        letterSpacing: '.3em',
-                                        minHeight: '68px',
-                                        textAlign: 'center',
-                                        color: 'var(--glow)',
-                                      }}
-                                    />
-                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '8px' }}>
-                                      {(vals.doorKeys ?? []).map((k, i1) => (
-                                        <React.Fragment key={i1}>
-                                          <button
-                                            type="button"
-                                            className="key"
-                                            aria-label={k?.aria}
-                                            style={{ visibility: k?.vis }}
-                                            onClick={k?.press}
-                                          >
-                                            {k?.t}
-                                          </button>
-                                        </React.Fragment>
-                                      ))}
-                                    </div>
-                                    <div role="status">
-                                      {vals.doorBad ? (
-                                        <>
-                                          <p className="err">
-                                            {"That code didn't open the door. Copy the numbers above from left to right."}
-                                          </p>
-                                        </>
-                                      ) : null}
-                                    </div>
-                                    <button type="submit" className="btn btn-lamp">
-                                      {'Unlock the door'}
-                                    </button>
-                                  </form>
-                                </>
-                              ) : null}
-                            </section>
-                          </div>
-                        </>
+                        <div className="n-sheetwrap">
+                          <section role="dialog" aria-label="Exit door" className="n-sheet skin-device">
+                            <ExitDoor
+                              digits={vals.digits}
+                              motion={vals.motion}
+                              onBack={vals.closeSheet}
+                              onSound={(name) => this.fx({ key: 'key', del: 'key', no: 'no', unlock: 'door', open: 'escape' }[name])}
+                              onSubmit={async (code) => {
+                                const ok = code === vals.digits.map((d) => d.v).join('');
+                                /* The clock must not run out while the door swings open. */
+                                if (ok) this.setState((st) => ({ left: Math.max(st.left ?? this.total(), 6) }));
+                                return ok;
+                              }}
+                              onOpen={() => this.setState({ screen: 'escaped', sheet: null })}
+                            />
+                          </section>
+                        </div>
                       ) : null}
                       {vals.sheetMenu ? (
                         <>

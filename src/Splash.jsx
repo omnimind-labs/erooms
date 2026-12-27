@@ -1,87 +1,58 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import SceneDesk from './components/SceneDesk.jsx';
+import { playIntro } from './lib/intro.js';
 
-/* The intro plays the product in miniature: five objects in the room light up, each gives one
-   number of the exit code, the door opens, and the two ways in appear.
-   Steps: 0 dark room, 1 to 5 one object each, 6 door open, 7 choices shown. */
+/* The landing page: the simulation lab with its door open, and the two ways in. The animated
+   intro (src/lib/intro.js) plays over it once per browser tab, then hands over to the page. */
 const CODE = [['order', '4'], ['pairs', '1'], ['dose', '7'], ['select', '2'], ['mc', '9']];
-const DOOR = CODE.length + 1;
-const END = DOOR + 1;
-/* How long each step waits before the next one, in milliseconds. */
-const BEAT = { dark: 800, object: 430, door: 560, choices: 950 };
+const STATES = Object.fromEntries(CODE.map(([object]) => [object, 'solved']));
 const SEEN = 'erooms-intro-seen';
 
-/* The intro plays once per browser tab on every device. Where the device asks for reduced
-   motion, tokens.css removes all animation, so the same steps appear without movement. */
-function startStep() {
-  try {
-    if (window.sessionStorage.getItem(SEEN)) return END;
-  } catch (x) {}
-  return 0;
+function seen() {
+  try { return !!window.sessionStorage.getItem(SEEN); } catch (x) { return false; }
 }
 
 export default function Splash() {
-  const [step, setStep] = useState(startStep);
-  const playing = step < END;
-  /* The promo video opens in a dialog and is only loaded once someone asks for it. */
-  const [watching, setWatching] = useState(false);
-  const dialog = useRef(null);
-  useEffect(() => { if (watching && dialog.current && !dialog.current.open) dialog.current.showModal(); }, [watching]);
+  /* 0 means no intro. Each replay adds one, which starts the effect again. */
+  const [run, setRun] = useState(() => (seen() ? 0 : 1));
+  const [shown, setShown] = useState(() => run === 0);
+  const title = useRef(null);
 
-  useEffect(() => {
-    if (!playing) {
-      try { window.sessionStorage.setItem(SEEN, '1'); } catch (x) {}
-      return undefined;
-    }
-    const wait = step === 0 ? BEAT.dark : step < CODE.length ? BEAT.object : step === CODE.length ? BEAT.door : BEAT.choices;
-    const t = setTimeout(() => setStep((s) => s + 1), wait);
-    return () => clearTimeout(t);
-  }, [step, playing]);
-
-  /* Any key skips the intro, so nobody has to sit through it. */
-  useEffect(() => {
-    if (!playing) return undefined;
-    const skip = () => setStep(END);
-    window.addEventListener('keydown', skip);
-    return () => window.removeEventListener('keydown', skip);
-  }, [playing]);
-
-  const found = Math.min(step, CODE.length);
-  const states = Object.fromEntries(CODE.slice(0, found).map(([object]) => [object, 'solved']));
+  /* Before the first paint, so the page never flashes ahead of its intro. */
+  useLayoutEffect(() => {
+    if (!run) return undefined;
+    let live = true;
+    setShown(false);
+    const intro = playIntro({
+      title: title.current,
+      code: CODE.map(([, n]) => n).join(''),
+      onReveal: () => { if (live) setShown(true); },
+      onDone: () => { if (live) { try { window.sessionStorage.setItem(SEEN, '1'); } catch (x) {} } },
+    });
+    return () => { live = false; intro.destroy(); };
+  }, [run]);
 
   return (
-    <main className="er night splash" data-theme="simlab" data-playing={playing} onPointerDown={playing ? () => setStep(END) : undefined}>
+    <main className="er night splash" data-theme="simlab">
       <div className="splash-room" aria-hidden="true">
-        <SceneDesk h="100%" theme="simlab" lit={found} states={states} open={step >= DOOR} motion={playing ? 'on' : undefined} />
+        <SceneDesk h="100%" theme="simlab" lit={CODE.length} states={STATES} open motion={shown ? undefined : 'off'} />
       </div>
       <div className="splash-scrim" aria-hidden="true" />
 
       <div className="splash-top">
-        {playing ? (
-          <button type="button" className="btn btn-night btn-small" onClick={() => setStep(END)}>Skip intro</button>
-        ) : (
-          <button type="button" className="btn btn-night btn-small" onClick={() => setStep(0)}>Replay intro</button>
-        )}
+        <button type="button" className="btn btn-night btn-small" onClick={() => setRun(run + 1)}>Replay intro</button>
       </div>
 
-      <div className="splash-code" role="img" aria-label={'Exit code, ' + found + ' of ' + CODE.length + ' numbers found'}>
-        {CODE.map(([object, n], i) => (
-          <span key={object} className="digit" data-on={i < found}>{i < found ? n : '?'}</span>
-        ))}
+      <div className="splash-code" role="img" aria-label={'Exit code, all ' + CODE.length + ' numbers found'}>
+        {CODE.map(([object, n]) => <span key={object} className="digit" data-on="true">{n}</span>)}
       </div>
 
       <div className="splash-in">
         <div className="splash-brand">
-          <h1 className="splash-late" data-shown={!playing}>eRooms</h1>
-          <p className="splash-late splash-lede" data-shown={!playing}>Escape rooms made from your course material. Every right answer is one number closer to the door.</p>
-          <div className="splash-late splash-watch" data-shown={!playing}>
-            <button type="button" className="btn btn-night" onClick={() => setWatching(true)}>
-              <svg width="12" height="14" viewBox="0 0 12 14" aria-hidden="true"><path d="M0 0l12 7-12 7z" fill="currentColor" /></svg>
-              Watch the video
-            </button>
-          </div>
+          <h1 ref={title}>eRooms</h1>
+          <p className="splash-late splash-lede" data-shown={shown}>Escape rooms made from your course material. Every right answer is one number closer to the door.</p>
         </div>
-        <nav className="splash-go splash-late" data-shown={!playing} aria-label="Choose how you use eRooms">
+        <nav className="splash-go splash-late" data-shown={shown} aria-label="Choose how you use eRooms">
           <a className="splash-way splash-student" href="#/play/simlab">
             <strong>I’m a student</strong>
             <span>Play the room your professor sent</span>
@@ -92,13 +63,6 @@ export default function Splash() {
           </a>
         </nav>
       </div>
-
-      {watching ? (
-        <dialog ref={dialog} className="splash-video" aria-label="eRooms video" onClose={() => setWatching(false)} onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
-          <form method="dialog"><button className="btn btn-night btn-small">Close</button></form>
-          <video src="./promo.mp4" poster="./promo-poster.jpg" controls autoPlay playsInline />
-        </dialog>
-      ) : null}
     </main>
   );
 }
