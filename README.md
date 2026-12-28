@@ -34,7 +34,9 @@ npm run dev
 - `src/lib/intro.js`: the landing page's animated intro. WebGL particles, no video and no libraries. Plays once per tab; Reduce Motion skips it.
 - `src/lib/vault.js`, `src/ExitDoor.jsx`, `src/styles/vault.css`: the exit door's vault keypad.
 - `src/GameFit.jsx`: makes the student game fill the window at any size with no scrolling. It draws the game larger on big windows, and tightens then shrinks a screen that is too tall.
-- `public/rooms/simlab/`: the simulation lab as a room with three views, in plain JS with no build step. `GameFit.jsx` opens it after sign-up on `#/play/simlab`. The professor's preview and `#/screens` still show the earlier one-view lab.
+- `public/rooms/simlab/`, `pharmacy/`, `haunted/`: the three rooms, each with several views, close-ups and things to find, in plain JS with no build step. `GameFit.jsx` opens the right one after sign-up.
+- `public/rooms/quiz.js`: puts a professor's own questions (1 to 12, any mix of types), title, story, rules and color into any of the rooms. `src/rooms.js` hands them over, and `src/RoomPreview.jsx` shows the result in the professor's preview.
+- `src/lib/syllabus.js` and `src/SplitRooms.jsx`: read a PDF or Word syllabus in the browser, find its weeks and main topics, and let the professor pick which rooms to make. The file is not sent anywhere. Writing questions from it still needs a server.
 - `src/ReviewCards.jsx`: the missed questions at the end of a game, one card at a time.
 
 ## Updating from the design

@@ -219,6 +219,8 @@ async function writeComponent(designName) {
     ...(name === 'StudentGame' ? [PARTS_IMPORT] : [])].join('\n');
   const style = { parser: 'babel', printWidth: 140, singleQuote: true };
   let code = await prettier.format(head + '\n\n' + js, style);
+  /* ProfessorApp.jsx has been changed by hand since it was imported. */
+  if (name === 'ProfessorApp' && !process.argv.includes('--professor')) return;
   if (name === 'StudentGame') code = await prettier.format(useGameParts(code), style);
   fs.writeFileSync(path.join(root, 'src/components', name + '.jsx'), code);
   console.log(name + '.jsx', (code.length / 1024).toFixed(0) + ' KB');
