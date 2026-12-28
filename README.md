@@ -34,6 +34,7 @@ npm run dev
 - `src/lib/intro.js`: the landing page's animated intro. WebGL particles, no video and no libraries. Plays once per tab; Reduce Motion skips it.
 - `src/lib/vault.js`, `src/ExitDoor.jsx`, `src/styles/vault.css`: the exit door's vault keypad.
 - `src/GameFit.jsx`: makes the student game fill the window at any size with no scrolling. It draws the game larger on big windows, and tightens then shrinks a screen that is too tall.
+- `public/rooms/simlab/`: the simulation lab as a room with three views, in plain JS with no build step. `GameFit.jsx` opens it after sign-up on `#/play/simlab`. The professor's preview and `#/screens` still show the earlier one-view lab.
 - `src/ReviewCards.jsx`: the missed questions at the end of a game, one card at a time.
 
 ## Updating from the design
