@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import StudentGame from './components/StudentGame.jsx';
 
 /* The student game as a game screen: it fills the window, never scrolls, and sizes itself.
@@ -8,10 +8,18 @@ import StudentGame from './components/StudentGame.jsx';
    MIN is the smallest text we accept. Below it the panel can scroll, as a safety net. */
 const MIN = 0.6;
 
+/* A theme with its own three-view room (public/rooms/<theme>) plays there: once the student has
+   signed up, the room takes over, with its own story, clock, puzzles and ending. */
+const ROOMS = { simlab: { src: './rooms/simlab/index.html', title: 'Night Shift: Locked in the Sim Lab' } };
+
 export default function GameFit(props) {
   const host = useRef(null);
+  const game = useRef(null);
+  const [inRoom, setInRoom] = useState(false);
+  const room = ROOMS[props.theme];
 
   useLayoutEffect(() => {
+    if (inRoom) return undefined;
     const el = host.current;
     let last = null, size = '', tight = false, zoom = 1, frame = 0;
 
@@ -27,6 +35,7 @@ export default function GameFit(props) {
     };
 
     const fit = () => {
+      if (room && game.current && game.current.state.screen === 'story') { setInRoom(true); return; }
       const w = window.innerWidth, h = window.innerHeight;
       if (size !== w + 'x' + h) {
         size = w + 'x' + h;
@@ -56,11 +65,15 @@ export default function GameFit(props) {
     window.addEventListener('resize', later);
     if (document.fonts) document.fonts.ready.then(later);
     return () => { seen.disconnect(); window.removeEventListener('resize', later); cancelAnimationFrame(frame); };
-  }, []);
+  }, [inRoom]);
+
+  if (inRoom) {
+    return <iframe className="game-room" src={room.src} title={room.title} onLoad={(e) => e.currentTarget.contentWindow.focus()} />;
+  }
 
   return (
     <div className="game" ref={host}>
-      <StudentGame {...props} w="100%" h="100%" />
+      <StudentGame ref={game} {...props} w="100%" h="100%" />
     </div>
   );
 }
