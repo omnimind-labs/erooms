@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>eRooms: Locked in the Haunted Ward</title>
+<meta name="robots" content="noindex">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;650;700&family=Bricolage+Grotesque:opsz,wght@12..96,650;12..96,750&family=DM+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vault.css">
+<link rel="stylesheet" href="room.css">
+<link rel="stylesheet" href="../quiz.css">
+</head>
+<body data-room="haunted">
+<div id="app" data-motion="on" data-lights="off">
+<!-- Shading, glow and the lift gate, shared by every drawing -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><linearGradient id="shR" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset=".35" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".3"/></linearGradient><linearGradient id="shD" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".12"/><stop offset="1" stop-color="#000" stop-opacity=".32"/></linearGradient><linearGradient id="gBeam" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--dawn)" stop-opacity=".5"/><stop offset="1" stop-color="var(--dawn)" stop-opacity="0"/></linearGradient><radialGradient id="gGlow"><stop offset="0" stop-color="var(--dawn)" stop-opacity=".55"/><stop offset="1" stop-color="var(--dawn)" stop-opacity="0"/></radialGradient><pattern id="pGate" width="22" height="30" patternUnits="userSpaceOnUse"><path d="M0 0l11 15L0 30M22 0L11 15l11 15" fill="none" stroke="var(--brass)" stroke-width="2.4"/><circle cx="11" cy="15" r="2.4" fill="var(--brass-d)"/></pattern></defs></svg>
+
+<!-- Start screen -->
+<main id="intro" class="screen">
+  <div class="cover"></div>
+  <div class="page">
+    <span class="tape">Fundamentals of Nursing</span>
+    <h1 tabindex="-1">Night Shift: Locked in the Haunted Ward</h1>
+    <p class="lead">It’s midnight in the old wing, and the night staff never really left. The door creaked shut, the candles lit themselves, and a very polite ghost would like some help. Solve what you find, collect every number, and let yourself out before sunrise.</p>
+    <ol class="steps">
+      <li>Walk the corridor with the arrows, or swipe. Tap a door to step into a room.</li>
+      <li>Tap things to look closer. Your lantern lights the dark, and keys go on your ring.</li>
+      <li>Each puzzle you solve gives you a number. Five numbers open the lift.</li>
+    </ol>
+    <fieldset>
+      <legend>Time on the clock</legend>
+      <div class="two">
+        <label class="opt"><input type="radio" name="time" value="20" checked>20 minutes</label>
+        <label class="opt"><input type="radio" name="time" value="30">30 minutes</label>
+      </div>
+    </fieldset>
+    <div class="switches">
+      <label class="switch"><input id="intro-sound" type="checkbox" role="switch" data-sound><span><strong>Play with sound</strong><small>It stays off unless you turn it on.</small></span></label>
+      <label class="switch"><input id="intro-lights" type="checkbox" role="switch" data-lights><span><strong>Play with the lights on</strong><small>No dark and no lantern. You can change this in the menu.</small></span></label>
+    </div>
+    <button type="button" class="btn btn-lamp" id="start">Start the clock</button>
+  </div>
+</main>
+
+<!-- The game -->
+<div id="game" hidden>
+  <header id="hud">
+    <div id="clock" role="timer">20:00</div>
+    <div class="code"><span>Exit code</span><div class="digits" id="digits" role="img" aria-label="Exit code"></div></div>
+    <button type="button" class="btn btn-night btn-icon" id="btn-sound" aria-label="Sound" aria-pressed="false"><svg width="22" height="20" viewBox="0 0 22 20" aria-hidden="true"><path d="M2 7h4l5-5v16l-5-5H2z" fill="currentColor"/><path d="M14.5 7l6 6M20.5 7l-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+    <button type="button" class="btn btn-night btn-icon" id="btn-menu" aria-label="Game menu"><svg width="20" height="16" viewBox="0 0 20 16" aria-hidden="true"><path d="M1 2h18M1 8h18M1 14h18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+  </header>
+
+  <main id="stage">
+    <h1 class="sr" id="room-h" tabindex="-1">Night Shift: Locked in the Haunted Ward</h1>
+    <div id="cam"></div>
+    <div class="shade" aria-hidden="true"></div>
+  </main>
+  <nav aria-label="Walk the corridor">
+    <button type="button" class="nav" id="go-left"><svg width="22" height="26" viewBox="0 0 22 26" aria-hidden="true"><path d="M15 4L6 13l9 9" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span></span></button>
+    <button type="button" class="nav" id="go-right"><span></span><svg width="22" height="26" viewBox="0 0 22 26" aria-hidden="true"><path d="M7 4l9 9-9 9" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <div id="where" aria-hidden="true"><b>Front hall</b><svg id="map" width="100" height="30" viewBox="0 0 100 30" focusable="false"></svg></div>
+  </nav>
+
+  <div id="cu-wrap" hidden></div>
+  <div id="toast" role="status"></div>
+
+  <footer id="dock">
+    <div class="keyring" id="keyring"><span class="keyring-label" aria-hidden="true">KEYS</span><p class="sr"></p><ul aria-label="Your key ring"></ul></div>
+    <div class="dock-btns">
+      <button type="button" class="dock-btn" id="btn-lamp"><svg width="18" height="20" viewBox="0 0 18 22" aria-hidden="true"><path d="M5 4a4 4 0 0 1 8 0M4 7h10l1.5 10h-13zM3 20h12M9 11v4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Lantern</button>
+      <button type="button" class="dock-btn" id="btn-list"><svg width="20" height="18" viewBox="0 0 20 18" aria-hidden="true"><path d="M2 4l2 2 3-4M2 13l2 2 3-4M10 4h8M10 13h8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>List</button>
+      <button type="button" class="dock-btn" id="btn-hint"><svg width="16" height="20" viewBox="0 0 20 26" aria-hidden="true"><path d="M10 2a7 7 0 0 1 4 12.7V18H6v-3.3A7 7 0 0 1 10 2zM7 22h6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Hint</button>
+    </div>
+  </footer>
+</div>
+
+<!-- End screen: escaped, or out of time -->
+<main id="end" class="screen" hidden></main>
+
+<dialog id="dlg-menu" aria-label="Game menu"></dialog>
+<dialog id="dlg-list" aria-label="Tonight’s list"></dialog>
+<dialog id="dlg-item" aria-label="Something from your key ring"></dialog>
+<dialog id="dlg-look" aria-label="What to do next"></dialog>
+<div class="sr" role="status" id="live"></div>
+</div>
+
+<script src="../quiz.js"></script>
+<script src="vault.js"></script>
+<script src="room.js"></script>
+</body>
+</html>
