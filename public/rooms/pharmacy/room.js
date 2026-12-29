@@ -815,7 +815,8 @@ function clampTags() {
     tag.style.setProperty('--dx', (dx / z).toFixed(1) + 'px'); tag.style.setProperty('--dy', '0px');
     if (s.kind === 'extra' || (s.kind === 'key' && !touch)) return;   // these only show their name on hover or focus
     const me = { x: c + dx, y: (box[1] + box[3] - 0.1 * h) * z, w, h, y0: 0 }; me.y0 = me.y;
-    for (let i = 0; i < placed.length; i++) { const o = placed[i]; if (Math.abs(me.x - o.x) < (me.w + o.w) / 2 + 4 && Math.abs(me.y - o.y) < (me.h + o.h) / 2 + 3) { me.y = o.y + (me.h + o.h) / 2 + 3; i = -1; } }
+    for (let i = 0; i < placed.length; i++) { const o = placed[i]; if (Math.abs(me.x - o.x) < (me.w + o.w) / 2 + 4 && Math.abs(me.y - o.y) < (me.h + o.h) / 2 + 3) { me.y = o.y + (me.h + o.h) / 2 + 3.5; i = -1;   // a little past the limit, or rounding could keep it overlapping for ever
+    } }
     placed.push(me); tag.style.setProperty('--dy', ((me.y - me.y0) / z).toFixed(1) + 'px');
   });
 }

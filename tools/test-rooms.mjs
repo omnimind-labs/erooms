@@ -122,6 +122,13 @@ try {
       check(/ran out/i.test(await text(late, '#end h1')), room + ': time runs out'); await late.done();
     });
   }
+  /* Every view of a room has to draw at any window size. A layout that never settles would freeze the page here. */
+  for (const room of Object.keys(SPOT).filter((x) => !only || x === only)) for (const touch of [true, false]) jobs.push(async () => {
+    const page = await open(room, ''), name = `${room}, ${touch ? 'touch' : 'mouse'}`; let size = '', drawn = 0;
+    const sizes = []; for (let w = 320; w <= 460; w += 5) sizes.push([w, 560 + (w * 7) % 360]); for (let w = 640; w <= 1600; w += 60) sizes.push([w, 360 + (w * 7) % 500]);
+    const sweep = (async () => { for (const [w, h] of sizes) { size = `${w} by ${h}`; await page.setViewport({ width: w, height: h, hasTouch: touch, isMobile: touch }); await wait(40); for (const key of ['ArrowRight', 'ArrowRight', 'ArrowLeft', 'ArrowLeft']) { await page.keyboard.press(key); await page.evaluate(() => 1); } drawn++; } })().catch(() => {});
+    await Promise.race([sweep, wait(45000)]); check(drawn === sizes.length, `${name}: the room stopped drawing at ${size}`); check(!page.problems.length, `${name}: ${page.problems.join(' | ')}`); await page.done();
+  });
   let next = 0, over = 0;
   await Promise.all(Array.from({ length: 10 }, async () => { while (next < jobs.length) { const job = jobs[next++]; try { await job(); } catch (e) { check(false, 'a game stopped: ' + e.message.split('\n')[0]); } over++; if (over % 10 === 0) console.log(`${over} of ${jobs.length} games played`); } }));
 } finally { await browser.close(); server.kill(); }
