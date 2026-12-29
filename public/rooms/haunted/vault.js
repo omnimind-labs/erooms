@@ -56,7 +56,7 @@ window.mountVault = function (root, o) {
     try { ok = await o.onSubmit(code); } catch (e) { failed = true; }
     if (!box.isConnected) return; box.removeAttribute('aria-busy'); go.textContent = 'Enter';
     if (ok) {
-      box.dataset.state = 'ok'; msg.textContent = `Unlocked. The ${thing} is opening.`; say('unlock'); if (navigator.vibrate) navigator.vibrate([30, 60, 30, 60, 30, 300, 140]); box.querySelectorAll('.vk-key,.vk-go,input').forEach((b) => { b.disabled = true; });
+      box.dataset.state = 'ok'; msg.textContent = `Unlocked. The ${thing} is opening.`; say('unlock'); if (navigator.vibrate) navigator.vibrate([30, 60, 30, 60, 30, 300, 140]); box.querySelectorAll('.vk-key,.vk-go,.vk-back,input').forEach((b) => { b.disabled = true; });
       spin.style.transform = 'rotate(720deg)'; later(() => { say('open'); sparks(); }, 1450); later(() => { $(`#${id}n`).textContent = `The code worked and the ${thing} is open.`; msg.textContent = ''; $('h2').focus(); o.onOpen && o.onOpen(); }, 3100);
     } else {
       busy = false; msg.textContent = failed ? 'We could not check the code. Check your connection and press Enter again.' : `That code did not open the ${thing}. Copy the numbers above from left to right.`;

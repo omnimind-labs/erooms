@@ -2,12 +2,14 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 import StudentGame from './components/StudentGame.jsx';
 import { ROOMS, roomSet } from './rooms.js';
 
-/* The student game as a game screen: it fills the window, never scrolls, and sizes itself.
+/* The student game as a game screen: it fills the window and sizes itself.
    1. On a big window the whole game is drawn larger, so it looks the same on any monitor.
    2. When a screen or a puzzle is taller than the window, it first switches to a tighter
       layout (data-tight, in app.css), and then shrinks until everything fits.
-   MIN is the smallest text we accept. Below it the panel can scroll, as a safety net. */
-const MIN = 0.6;
+   On a phone it scrolls at full size after that, so the text stays easy to read. On a bigger
+   screen MIN is the smallest it gets before it scrolls. */
+const MIN = 0.8;
+const onPhone = () => Math.min(window.innerWidth, window.innerHeight) <= 600;
 
 /* Every theme has its own three-view room (public/rooms/<theme>): once the student has signed up,
    the room takes over, with its own story, clock, puzzles and ending. */
@@ -51,6 +53,7 @@ export default function GameFit(props) {
       const over = () => { apply(t.body); return t.box.scrollHeight > t.box.clientHeight + 1 || t.box.scrollWidth > t.box.clientWidth + 1; };
       if (!over()) return;
       if (!tight) { tight = true; zoom = 1; if (!over()) return; }
+      if (onPhone()) return;
       let lo = MIN, hi = zoom;
       for (let i = 0; i < 7; i++) { zoom = (lo + hi) / 2; if (over()) hi = zoom; else lo = zoom; }
       zoom = lo;

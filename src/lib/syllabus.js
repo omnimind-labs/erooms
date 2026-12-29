@@ -2,7 +2,7 @@
    and by main topic. The file is read on the professor's own computer and is not sent anywhere.
    Works on a table with Week and Topic columns, or on headings such as "Week 3: Mobility". */
 const clean = (s) => s.replace(/\s+/g, ' ').trim();
-const NOT_NEW = /\b(review|evaluation|exam|midterm|final|zoom|virtual class|orientation|holiday|break|no class)\b/i;
+const NOT_NEW = /\b(review|evaluation|(?<!physical )exam|midterm|final|zoom|virtual class|orientation|holiday|break|no class)\b/i;
 
 /* --- PDF: words with their place on the page, put back into lines --- */
 async function pdfPages(file) {
@@ -94,7 +94,10 @@ function fromRows(rows) {
   const parts = new Map();
   rows.forEach((r) => {
     const topic = r.cells.filter((c) => /topic/i.test(c.head)).flatMap((c) => c.lines), old = parts.get(r.n);
-    if (old) return;
+    if (old) {   // the same week again, on a second row or page: keep both
+      const more = tidy(topic.join(' ')); if (more && !old.title.includes(more)) old.title = old.title ? old.title + '; ' + more : more;
+      old.topics.push(...subtopics(r.cells)); return;
+    }
     parts.set(r.n, { label: r.label[0].toUpperCase() + r.label.slice(1).toLowerCase(), n: r.n, title: tidy(topic.join(' ')), topics: subtopics(r.cells) });
   });
   return [...parts.values()].filter((p) => p.title);

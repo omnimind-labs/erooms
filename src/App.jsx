@@ -7,6 +7,7 @@ import SceneDesk from './components/SceneDesk.jsx';
 import StyleGuide from './components/StyleGuide.jsx';
 import Splash from './Splash.jsx';
 import Promo from './Promo.jsx';
+import { CASE, CASE_QS } from './cases.js';
 import { SCREENS, SECTIONS } from './screens.js';
 
 const COMPONENTS = { ProfessorApp, StudentGame, Scene, SceneDesk, StyleGuide };
@@ -17,6 +18,8 @@ const THEMES = ['simlab', 'pharmacy', 'haunted'];
    #/screens          list of every screen of the design
    #/professor        the professor app, from sign-in
    #/play/<theme>     the student game, full window
+   #/play/case        the sample patient case; add a theme to play it in another room
+   #/play/mine        the room a professor just approved on this computer
    #/promo            the promo video as a page, recorded by tools/record-promo.mjs
    #/screens/<id>     one screen of the design, in the state the design shows */
 function useRoute() {
@@ -97,10 +100,20 @@ function Missing() {
   );
 }
 
+/* The room kept by "Open it as a student" on the share page. */
+function mine() {
+  try { const m = JSON.parse(window.localStorage.getItem('erooms-mine')); return m && THEMES.includes(m.theme) && m.set ? m : null; } catch (x) { return null; }
+}
+
 export default function App() {
-  const [page, arg] = useRoute();
+  const [page, arg, more] = useRoute();
   if (!page) return <Splash />;
   if (page === 'professor') return <ProfessorApp />;
+  if (page === 'play' && arg === 'case') {
+    const theme = THEMES.includes(more) ? more : 'simlab';
+    return <GameFit key={'case' + theme} theme={theme} {...CASE} questions={CASE_QS()} />;
+  }
+  if (page === 'play' && arg === 'mine') { const m = mine(); return m ? <GameFit key="mine" theme={m.theme} cover={m.cover} {...m.set} /> : <Missing />; }
   if (page === 'play') { const theme = THEMES.includes(arg) ? arg : 'simlab'; return <GameFit key={theme} theme={theme} />; }
   if (page === 'promo') return <Promo />;
   if (page === 'screens') return arg ? <Screen id={arg} /> : <ScreenIndex />;

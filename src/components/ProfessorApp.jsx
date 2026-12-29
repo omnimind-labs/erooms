@@ -6,6 +6,8 @@ import Scene from './Scene.jsx';
 import RoomPreview from '../RoomPreview.jsx';
 import SplitRooms from '../SplitRooms.jsx';
 import { readSyllabus, plan } from '../lib/syllabus.js';
+import { CASE, CASE_QS } from '../cases.js';
+import { roomSet } from '../rooms.js';
 
 const TICK = 'M2 6.5l2.6 2.7L10 3',
   FLAG = 'M3 11V1.5h6.5L7.5 4l2 2.5H3',
@@ -42,7 +44,11 @@ const QS = () => [
     type: 'dose',
     status: 'ok',
     prompt: 'Ordered: amoxicillin 500 mg by mouth. Available: 250 mg per 5 mL. How many mL do you give?',
-    items: [{ a: '10', b: 'mL' }],
+    items: [
+      { a: '10', b: 'mL' },
+      { a: '5', why: '5 mL holds 250 mg, which is only half of the order.' },
+      { a: '2', why: '2 is how many times 250 mg goes into 500 mg. Each of those is 5 mL, so multiply by 5.' },
+    ],
     expl: '500 mg divided by 250 mg is 2. Then 2 times 5 mL is 10 mL.',
     hint: 'First work out how many times 250 goes into 500.',
     topic: 'Dosage calculation',
@@ -56,7 +62,12 @@ const QS = () => [
     type: 'order',
     status: 'ok',
     prompt: 'Put on PPE in the right sequence.',
-    items: [{ a: 'Gown' }, { a: 'Mask or respirator' }, { a: 'Goggles or face shield' }, { a: 'Gloves' }],
+    items: [
+      { a: 'Gown', why: 'The gown goes on first, so the gloves can go over its cuffs later.' },
+      { a: 'Mask or respirator', why: 'The mask goes on after the gown and before the eye protection, which sits over it.' },
+      { a: 'Goggles or face shield', why: 'Eye protection goes on over the mask, while your hands are still free to adjust it.' },
+      { a: 'Gloves', why: 'Gloves go on last, so they cover the cuffs of the gown.' },
+    ],
     expl: 'The sequence is gown, mask or respirator, goggles or face shield, then gloves.',
     hint: 'The gown is the first step.',
     topic: 'PPE',
@@ -71,9 +82,17 @@ const QS = () => [
     status: 'check',
     prompt: 'Match each lab to its typical adult reference range.',
     items: [
-      { a: 'Sodium', b: '135 to 145 mEq/L' },
-      { a: 'Potassium', b: '3.5 to 5.0 mEq/L' },
-      { a: 'Fasting glucose', b: '70 to 99 mg/dL' },
+      {
+        a: 'Sodium',
+        b: '135 to 145 mEq/L',
+        why: 'Most of the body\u2019s sodium is outside the cells, so its blood level is the high one.',
+      },
+      { a: 'Potassium', b: '3.5 to 5.0 mEq/L', why: 'Most potassium stays inside the cells, so its blood level is a small number.' },
+      {
+        a: 'Fasting glucose',
+        b: '70 to 99 mg/dL',
+        why: 'Glucose is measured by weight, in mg/dL. The other two are electrolytes, in mEq/L.',
+      },
     ],
     expl: 'Sodium is 135 to 145 mEq/L, potassium is 3.5 to 5.0 mEq/L, and fasting glucose is 70 to 99 mg/dL.',
     hint: 'Check the units. Only one of these labs uses mg/dL.',
@@ -91,8 +110,11 @@ const QS = () => [
     items: [
       { a: 'C. difficile infection', ok: true },
       { a: 'MRSA wound infection', ok: true },
-      { a: 'Pulmonary tuberculosis', b: 'airborne' },
-      { a: 'Influenza', b: 'droplet' },
+      {
+        a: 'Pulmonary tuberculosis',
+        why: 'Tuberculosis spreads in tiny particles that stay in the air. It calls for airborne precautions.',
+      },
+      { a: 'Influenza', why: 'Influenza spreads in droplets from coughs and sneezes. It calls for droplet precautions.' },
     ],
     expl: 'C. difficile infection and MRSA wound infection call for contact precautions. Pulmonary tuberculosis is airborne and influenza is droplet.',
     hint: 'Two of these four belong together.',
@@ -107,7 +129,12 @@ const QS = () => [
     type: 'mc',
     status: 'check',
     prompt: 'Which PPE item goes on last?',
-    items: [{ a: 'Gown' }, { a: 'Mask' }, { a: 'Goggles' }, { a: 'Gloves', ok: true }],
+    items: [
+      { a: 'Gown', why: 'The gown goes on first.' },
+      { a: 'Mask', why: 'The mask goes on second, after the gown.' },
+      { a: 'Goggles', why: 'Goggles go on after the mask, but the gloves still come after them.' },
+      { a: 'Gloves', ok: true },
+    ],
     expl: 'Gloves go on last, after the gown, mask, and goggles.',
     hint: 'Think back to putting on PPE in order. What was the final step?',
     topic: 'PPE',
@@ -146,6 +173,12 @@ const ALT = {
   q5: 'You are putting on PPE. Which item is the final one?',
   q6: '[Placeholder question, second AI version. Replace with your own.]',
 };
+/* A number a student can type on every room's keypad. Fractions, commas, minus signs and words are not. */
+const isDose = (v) => /^(\d+\.?\d*|\.\d+)$/.test(String(v || '').trim()) && String(v).trim().length <= 7;
+/* A question nobody has written yet. It never goes into a room. */
+const HOLE = /^\s*\[(placeholder|correct answer|wrong answer|topic)/i;
+const unwritten = (q) => HOLE.test(q.prompt) || q.items.some((x) => HOLE.test(x.a)) || HOLE.test(q.expl || '') || HOLE.test(q.hint || '');
+const copy = (x) => JSON.parse(JSON.stringify(x));
 const FRESH = () => ({
   title: 'Night Shift: Locked in the Sim Lab',
   story:
@@ -200,8 +233,9 @@ export default class ProfessorApp extends React.Component {
     };
     this.state.mine = []; // the other rooms: { id, room, qs, live }
     this.state.active = 'first'; // the one open in qs, room and live
+    this.draftWas = '';
     this.state.split = scr === 'split' ? { ...SAMPLE_PLAN(), by: 'week', file: 'Fundamentals syllabus.docx' } : null;
-    if (tab === 'edit') this.state.draft = JSON.parse(JSON.stringify(this.state.qs[2]));
+    if (tab === 'edit') this.state.draft = copy(this.state.qs[2]);
     this.root = null;
     this.rootRef = (el) => {
       this.root = el;
@@ -210,9 +244,15 @@ export default class ProfessorApp extends React.Component {
   componentWillUnmount() {
     clearInterval(this.t);
     clearInterval(this.u);
+    window.removeEventListener('beforeunload', this.warn);
   }
   componentDidMount() {
     this.was = this.state;
+    /* Nothing is saved yet, so ask before a refresh throws the work away. */
+    this.warn = (e) => {
+      if (this.touched || (this.state.draft && JSON.stringify(this.state.draft) !== this.draftWas)) e.preventDefault();
+    };
+    window.addEventListener('beforeunload', this.warn);
   }
   componentDidUpdate() {
     const ps = this.was || this.state;
@@ -235,9 +275,11 @@ export default class ProfessorApp extends React.Component {
     if (ps.dlg && !this.state.dlg && this.back && this.back.isConnected) this.back.focus();
   }
   go(scr) {
-    this.setState({ scr, dlg: null, toast: '', res: null });
+    if (!this.canLeave()) return;
+    this.setState({ scr, dlg: null, toast: '', res: null, draft: null, editErr: '' });
   }
   patch(p) {
+    this.touched = true;
     this.setState((s) => ({ room: { ...s.room, ...p } }));
   }
   say(toast, undoTo) {
@@ -324,7 +366,7 @@ export default class ProfessorApp extends React.Component {
         return {
           id: 'r' + stamp + i,
           live: 'draft',
-          qs: QS().map((q) => ({ ...q, passage: '', status: q.status === 'ok' ? 'check' : q.status })),
+          qs: this.samples(),
           room: { ...FRESH(), title: x.name, theme, story: THEMES[theme][2], sample: true },
         };
       });
@@ -340,15 +382,70 @@ export default class ProfessorApp extends React.Component {
   }
   startGen() {
     clearInterval(this.t);
-    this.setState({ scr: 'generating', stage: 0, live: 'building' });
+    const id = 'r' + Date.now();
+    this.setState((s) => ({
+      ...this.addRoom(s, { id, live: 'building', qs: this.samples(), room: { ...FRESH(), sample: true } }),
+      scr: 'generating',
+      stage: 0,
+      split: null,
+      files: [],
+    }));
     this.t = setInterval(
       () =>
         this.setState((s) => {
-          if (s.stage >= 3) clearInterval(this.t);
-          return { stage: s.stage + 1, live: s.stage >= 3 ? 'draft' : 'building' };
+          if (s.stage < 3) return { stage: s.stage + 1 };
+          clearInterval(this.t);
+          const mine = s.mine.map((m) => (m.id === id ? { ...m, live: 'draft' } : m));
+          return { stage: s.stage + 1, mine, live: s.active === id ? 'draft' : s.live };
         }),
       1500,
     );
+  }
+  /* The sample questions for a new room. They were not written from a file, so they carry no source. */
+  samples() {
+    return QS().map((q) => ({ ...q, passage: '', status: q.status === 'ok' ? 'check' : q.status }));
+  }
+  /* Puts a new room first in the list and opens it. The room that was open is kept. */
+  addRoom(s, made) {
+    const rest = this.allRooms(s).map((m) => (m.live === 'building' ? { ...m, live: 'draft' } : m));
+    return {
+      mine: [made, ...rest],
+      active: made.id,
+      room: made.room,
+      qs: made.qs,
+      live: made.live,
+      sel: (made.qs[0] || {}).id,
+      draft: null,
+      pv: null,
+      tab: 'questions',
+      flt: 'all',
+      toast: '',
+      undoTo: null,
+      copied: false,
+      res: null,
+    };
+  }
+  makeCase() {
+    this.setState((s) => {
+      const qs = CASE_QS();
+      return {
+        ...this.addRoom(s, { id: 'r' + Date.now(), live: 'draft', qs, room: { ...FRESH(), ...CASE, count: qs.length } }),
+        scr: 'customize',
+      };
+    });
+  }
+  /* True when it is fine to leave the question that is being edited. */
+  canLeave() {
+    const d = this.state.draft;
+    return (
+      !d ||
+      JSON.stringify(d) === this.draftWas ||
+      window.confirm('You have changes to this question that are not saved. Leave without saving them?')
+    );
+  }
+  edit(draft) {
+    this.draftWas = JSON.stringify(draft);
+    this.setState({ draft, editErr: '' });
   }
   setQ(id, p) {
     this.setState((s) => ({ qs: s.qs.map((q) => (q.id === id ? { ...q, ...p } : q)) }));
@@ -365,32 +462,71 @@ export default class ProfessorApp extends React.Component {
   }
   save(status) {
     const d = this.state.draft;
-    const its = d.items.filter((x) => String(x.a).trim());
+    const tick = d.type === 'mc' || d.type === 'select';
+    /* Keep only what this type uses, so nothing the professor cannot see stays behind. */
+    const its = d.items
+      .filter((x) => String(x.a || '').trim())
+      .map((x, i) => ({
+        a: String(x.a).trim(),
+        ...(d.type === 'pairs' || (d.type === 'dose' && !i) ? { b: String(x.b || '').trim() } : {}),
+        ...(tick && x.ok ? { ok: true } : {}),
+        ...(String(x.why || '').trim() && !(d.type === 'mc' && x.ok) && !(d.type === 'dose' && !i) ? { why: x.why.trim() } : {}),
+      }));
     let err = '';
     if (!d.prompt.trim()) err = 'Write the question before you save.';
+    else if (unwritten({ ...d, items: its })) err = 'Replace the text in [brackets] with your own before you save.';
+    else if (d.type === 'dose' && !String(d.items[0].a || '').trim()) err = 'Write the correct number.';
     else if (!its.length || (d.type !== 'dose' && its.length < 2)) err = 'Add at least two answers before you save.';
     else if (d.type === 'mc' && its.filter((x) => x.ok).length !== 1) err = 'Tick exactly one correct answer.';
     else if (d.type === 'select' && !its.some((x) => x.ok)) err = 'Tick at least one correct answer.';
     else if (d.type === 'pairs' && its.some((x) => !String(x.b || '').trim())) err = 'Give every item a match.';
-    else if (d.type === 'dose' && !isFinite(parseFloat(its[0].a))) err = 'The answer to a dose lock has to be a number.';
+    else if (d.type === 'dose' && !isDose(its[0].a))
+      err =
+        'Write the correct number with digits only, such as 0.5. Fractions, commas and words do not work on the keypad, and it holds 7 characters.';
+    else if (d.type === 'dose' && !its[0].b) err = 'Add the unit, such as mL.';
+    else if (d.type === 'dose' && its.slice(1).some((x) => !isDose(x.a) || Number(x.a) === Number(its[0].a)))
+      err = 'Each common wrong number has to be a different number, written with digits only.';
+    else if (d.type === 'dose' && its.slice(1).some((x) => !x.why)) err = 'Say why each common wrong number is wrong, or remove it.';
+    else if (d.type !== 'dose' && new Set(its.map((x) => x.a.toLowerCase())).size < its.length)
+      err = 'Two answers are the same. Change one of them.';
+    else if (d.type === 'pairs' && new Set(its.map((x) => x.b.toLowerCase())).size < its.length)
+      err = 'Two items have the same match. Give each one its own.';
     if (err) {
       this.setState({ editErr: err });
       return;
     }
-    const q = { ...d, items: its, status, isNew: undefined };
-    this.setState((s) => ({
-      qs: d.isNew ? [...s.qs, q] : s.qs.map((x) => (x.id === q.id ? q : x)),
-      sel: q.id,
-      draft: null,
-      editErr: '',
-      toast: d.isNew ? 'Your question is in the list.' : 'Changes saved.',
-      undoTo: null,
-      room: d.isNew ? { ...s.room, count: Math.min(12, s.room.count + 1) } : s.room,
-    }));
+    const q = { ...d, items: its, status, own: true, isNew: undefined };
+    this.touched = true;
+    this.setState((s) => {
+      const was = s.qs.find((x) => x.id === q.id);
+      let qs = s.qs.map((x) => (x.id === q.id ? q : x)),
+        room = s.room,
+        toast = 'Changes saved.';
+      /* A question that was not in the list, or was only a placeholder, joins the room right after the last one in it. */
+      if (!was || unwritten(was)) {
+        const inside = this.inRoom(s),
+          rest = s.qs.filter((x) => x.id !== q.id),
+          at = inside.length ? rest.findIndex((x) => x.id === inside[inside.length - 1].id) + 1 : 0;
+        qs = [...rest.slice(0, at), q, ...rest.slice(at)];
+        const on = s.room.types[q.type],
+          full = inside.length >= 12;
+        if (on && !full) room = { ...s.room, count: inside.length + 1 };
+        toast = !on
+          ? 'Saved. ' + TYPES[q.type] + ' is turned off under Rules, so this question is not in the room yet.'
+          : full
+            ? 'Saved. A room holds 12 questions, so this one is not in it yet.'
+            : 'Your question is in the room.';
+      }
+      return { qs, room, sel: q.id, draft: null, editErr: '', toast, undoTo: null };
+    });
+  }
+  /* The questions students get: written, of a type that is turned on, and within the number chosen. */
+  inRoom(s) {
+    return s.qs.filter((q) => s.room.types[q.type] && !unwritten(q)).slice(0, s.room.count);
   }
   renderVals() {
     const s = this.state,
-      r = s.room,
+      r = { ...s.room, sample: !!s.room.sample && s.qs.some((x) => !x.own) },
       set = (p) => () => this.setState(p);
     const is = {};
     ['signin', 'rooms', 'empty', 'add', 'split', 'generating', 'customize', 'approve', 'share', 'results'].forEach((k) => {
@@ -400,8 +536,8 @@ export default class ProfessorApp extends React.Component {
     Object.keys(is).forEach((k) => {
       go[k] = () => this.go(k);
     });
-    let n = 0;
-    const inIds = new Set(s.qs.filter((q) => r.types[q.type] && n++ < r.count).map((q) => q.id));
+    const inIds = new Set(this.inRoom(s).map((q) => q.id)),
+      usable = s.qs.filter((q) => r.types[q.type] && !unwritten(q)).length;
     const S = {
       ok: ['Checked', 'chip chip-ok', TICK],
       check: ['Needs your check', 'chip chip-warn', FLAG],
@@ -417,7 +553,7 @@ export default class ProfessorApp extends React.Component {
       out: !inIds.has(q.id),
       meter: q.status === 'ok' ? '#0E5A4C' : '#fff',
       current: q.id === s.sel ? 'true' : 'false',
-      select: () => this.setState({ sel: q.id, draft: null, editErr: '', pv: null }),
+      select: () => this.canLeave() && this.setState({ sel: q.id, draft: null, editErr: '', pv: null }),
       dragStart: () => {
         this.drag = q.id;
       },
@@ -451,18 +587,20 @@ export default class ProfessorApp extends React.Component {
         first: q.n === 1,
         last: q.n >= qs.length,
         flagged: q.status === 'flag' && !s.draft,
-        unchecked: q.status !== 'ok',
+        unchecked: q.status !== 'ok' && !unwritten(q),
+        canReplace: !!ALT[q.id] && !q.own,
         checked: q.status === 'ok',
         hasSource: !!q.passage,
         ansHead: T === 'order' ? 'Correct order' : T === 'pairs' ? 'Correct matches' : 'Answer',
         answers: q.items.map((x, i) => {
-          const good = T === 'mc' || T === 'select' ? !!x.ok : true;
+          const good = T === 'mc' || T === 'select' ? !!x.ok : T !== 'dose' || !i;
           return {
             mark: T === 'order' ? String(i + 1) : good ? '\u2713' : '\u2717',
             bg: good ? '#DCF1E4' : 'transparent',
-            text: T === 'dose' ? x.a + ' ' + (x.b || '') : x.a,
+            text: T === 'dose' ? x.a + ' ' + (q.items[0].b || '') : x.a,
+            why: x.why || '',
             side:
-              T === 'pairs' ? x.b : T === 'mc' || T === 'select' ? (good ? 'Correct' : 'Not correct' + (x.b ? ' (' + x.b + ')' : '')) : '',
+              T === 'pairs' ? x.b : T === 'mc' || T === 'select' ? (good ? 'Correct' : 'Not correct') : good ? '' : 'Common wrong number',
           };
         }),
       };
@@ -488,9 +626,22 @@ export default class ProfessorApp extends React.Component {
       n: i + 1,
       tick: dt === 'mc' || dt === 'select',
       num: dt === 'order',
-      two: dt === 'pairs' || dt === 'dose',
-      can: dt !== 'dose' && d.items.length > 2,
-      aLabel: dt === 'dose' ? 'Correct number' : 'Answer ' + (i + 1),
+      why: x.why || '',
+      hasWhy: dt === 'dose' ? i > 0 : !(dt === 'mc' && x.ok),
+      whyLabel:
+        dt === 'dose'
+          ? 'Why this number is wrong'
+          : dt === 'order'
+            ? 'Why it goes here'
+            : dt === 'pairs'
+              ? 'Why these go together'
+              : x.ok
+                ? 'Why this belongs'
+                : 'Why this is wrong',
+      setWhy: (e) => setRow(i, { why: e.target.value }),
+      two: dt === 'pairs' || (dt === 'dose' && !i),
+      can: dt === 'dose' ? i > 0 : d.items.length > 2,
+      aLabel: dt === 'dose' ? (i ? 'Common wrong number ' + i : 'Correct number') : 'Answer ' + (i + 1),
       bLabel: dt === 'dose' ? 'Unit' : 'Match for answer ' + (i + 1),
       okLabel: 'Answer ' + (i + 1) + ' is correct',
       rmLabel: 'Remove answer ' + (i + 1),
@@ -500,7 +651,7 @@ export default class ProfessorApp extends React.Component {
       remove: () => this.setState((st) => ({ draft: { ...st.draft, items: st.draft.items.filter((_, j) => j !== i) } })),
     }));
     const setD = {};
-    ['prompt', 'expl', 'hint', 'topic', 'diff'].forEach((k) => {
+    ['prompt', 'expl', 'hint', 'topic', 'diff', 'chart'].forEach((k) => {
       setD[k] = (e) => {
         const v = e.target.value;
         this.setState((st) => ({ draft: { ...st.draft, [k]: v } }));
@@ -544,7 +695,7 @@ export default class ProfessorApp extends React.Component {
           icon: m.live === 'live' ? TICK : FLAG,
           note:
             m.live === 'draft'
-              ? m.room.sample
+              ? m.room.sample && m.qs.some((x) => !x.own)
                 ? 'Sample questions. Replace them with your own.'
                 : left
                   ? left + (left === 1 ? ' question still needs' : ' questions still need') + ' your check'
@@ -630,7 +781,7 @@ export default class ProfessorApp extends React.Component {
         if (e && e.preventDefault) e.preventDefault();
         this.go('rooms');
       },
-      newRoom: () => this.setState({ scr: 'add', files: [], noPatient: false }),
+      newRoom: () => this.canLeave() && this.setState({ draft: null, scr: 'add', files: [], noPatient: false }),
       steps: [
         ['add', 'Material'],
         ['customize', 'Customize'],
@@ -695,12 +846,18 @@ export default class ProfessorApp extends React.Component {
       makeRooms: () => this.makeRooms(),
       oneRoom: () => this.startGen(),
       clearSamples: () => {
-        const old = s.qs;
-        this.setState({ qs: [], sel: null, draft: null });
-        this.patch({ sample: false });
-        this.say('Sample questions removed. Add your own.', old);
+        if (!this.canLeave()) return;
+        const old = s.qs,
+          own = old.filter((x) => x.own);
+        this.setState({ qs: own, sel: own.length ? own[0].id : null, draft: null });
+        this.say(
+          own.length
+            ? 'Sample questions removed. The ones you wrote or changed are still here.'
+            : 'Sample questions removed. Add your own.',
+          old,
+        );
       },
-      genTitle: s.stage > 3 ? 'Your questions are ready to check' : 'Building your room',
+      genTitle: s.stage > 3 ? 'Your room is ready, with sample questions for now' : 'Building your room',
       genDone: s.stage > 3,
       genBusy: s.stage <= 3,
       genLit: Math.min(5, s.stage + 1),
@@ -729,8 +886,8 @@ export default class ProfessorApp extends React.Component {
         rules: s.tab === 'rules',
         look: s.tab === 'look',
         toQuestions: set({ tab: 'questions', pv: null }),
-        toRules: set({ tab: 'rules', pv: null, draft: null }),
-        toLook: set({ tab: 'look', pv: null, draft: null }),
+        toRules: () => this.canLeave() && this.setState({ tab: 'rules', pv: null, draft: null }),
+        toLook: () => this.canLeave() && this.setState({ tab: 'look', pv: null, draft: null }),
       },
       flt: { all: s.flt === 'all', need: s.flt === 'need', toAll: set({ flt: 'all' }), toNeed: set({ flt: 'need' }) },
       cur,
@@ -745,7 +902,7 @@ export default class ProfessorApp extends React.Component {
         this.say(nx ? 'Question ' + q.n + ' checked.' : 'That was the last one. Every question is checked.', s.qs);
       },
       uncheck: () => this.setQ(q.id, { status: 'check' }),
-      startEdit: () => this.setState({ draft: JSON.parse(JSON.stringify(s.qs.find((x) => x.id === q.id))), editErr: '' }),
+      startEdit: () => this.edit(copy(s.qs.find((x) => x.id === q.id))),
       replaceAI: () => {
         const old = s.qs,
           base = QS().find((x) => x.id === q.id);
@@ -761,19 +918,17 @@ export default class ProfessorApp extends React.Component {
         this.say('Question deleted.', old);
       },
       addOwn: () =>
-        this.setState({
-          draft: {
-            id: 'own' + Date.now(),
-            isNew: true,
-            type: 'mc',
-            prompt: '',
-            items: [{ a: '', ok: true }, { a: '' }, { a: '' }],
-            expl: '',
-            hint: '',
-            topic: '',
-            diff: 'Medium',
-          },
-          editErr: '',
+        this.canLeave() &&
+        this.edit({
+          id: 'own' + Date.now(),
+          isNew: true,
+          type: 'mc',
+          prompt: '',
+          items: [{ a: '', ok: true }, { a: '' }, { a: '' }],
+          expl: '',
+          hint: '',
+          topic: '',
+          diff: 'Medium',
         }),
       d,
       dRows,
@@ -786,7 +941,10 @@ export default class ProfessorApp extends React.Component {
           select: 'Answers (tick every correct one)',
           mc: 'Answers (tick the correct one)',
         }[dt] || '',
-      dMore: dt !== 'dose',
+      dMore: true,
+      dMoreLabel: dt === 'dose' ? 'Add a common wrong number' : 'Add another answer',
+      isCase: !!r.patient,
+      makeCase: () => this.makeCase(),
       setDType: (e) => {
         const type = e.target.value;
         this.setState((st) => ({
@@ -822,7 +980,15 @@ export default class ProfessorApp extends React.Component {
         };
       }),
       steppers: [
-        step('Number of questions', plural(qs.length, 'question') + ' in your list', 'count', 1, Math.max(1, qs.length), 1),
+        step(
+          'Number of questions',
+          plural(qs.length, 'question') + ' in your list',
+          'count',
+          1,
+          Math.min(12, Math.max(1, usable)),
+          1,
+          (v) => String(Math.min(v, usable)),
+        ),
         step('Time limit', 'Minutes on the clock', 'mins', 5, 60, 5, (v) => v + ' min'),
         step('Hints', 'For the whole room', 'hints', 0, 10, 1),
         step('Attempts per question', 'After the last try, students see the answer', 'tries', 1, 5, 1),
@@ -890,6 +1056,16 @@ export default class ProfessorApp extends React.Component {
         { k: 'Explanations', v: r.explain === 'each' ? 'After each puzzle' : 'At the end' },
       ],
       approveLabel: 'Approve ' + plural(ns, 'question'),
+      /* The student view opens in a new tab, so the rooms here stay as they are. */
+      keepForPlay: () => {
+        const { coverImg, ...rest } = r;
+        try {
+          window.localStorage.setItem(
+            'erooms-mine',
+            JSON.stringify({ theme: r.theme, cover: r.cover, set: JSON.parse(roomSet({ ...rest, questions: included })) }),
+          );
+        } catch (e) {}
+      },
       askApprove: set({ dlg: 'approve', ack: false }),
       dlg: !!s.dlg,
       dlgApprove: s.dlg === 'approve',
@@ -916,10 +1092,16 @@ export default class ProfessorApp extends React.Component {
       copyLabel: s.copied ? 'Copied' : 'Copy link',
       copyLink: () => {
         try {
-          navigator.clipboard.writeText('https://erooms.example/r/night-shift').catch(() => {});
-        } catch (e) {}
-        this.setState({ copied: true });
-        this.say('Link copied. Paste it anywhere you message your class.');
+          navigator.clipboard.writeText('https://erooms.example/r/night-shift').then(
+            () => {
+              this.setState({ copied: true });
+              this.say('Sample link copied. Real links are not working yet, so do not send it to your class.');
+            },
+            () => this.say('Your browser did not allow copying. Select the link and copy it by hand.'),
+          );
+        } catch (e) {
+          this.say('Your browser did not allow copying. Select the link and copy it by hand.');
+        }
       },
       opens: s.opens,
       closes: s.closes,
@@ -1080,9 +1262,14 @@ export default class ProfessorApp extends React.Component {
                   <h1 data-focus="" tabIndex="-1" style={{ fontSize: '40px', fontWeight: '750' }}>
                     {'My rooms'}
                   </h1>
-                  <button type="button" className="btn btn-primary" onClick={vals.newRoom}>
-                    {'Create a new room'}
-                  </button>
+                  <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+                    <button type="button" className="btn btn-line" onClick={vals.makeCase}>
+                      {'Start a patient case'}
+                    </button>
+                    <button type="button" className="btn btn-primary" onClick={vals.newRoom}>
+                      {'Create a new room'}
+                    </button>
+                  </div>
                 </div>
                 <ul style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                   {(vals.rooms ?? []).map((r, i1) => (
@@ -1440,7 +1627,7 @@ export default class ProfessorApp extends React.Component {
                       {vals.room?.title}
                     </h1>
                     <p style={{ fontSize: 'var(--text-sm)', color: 'var(--day-ink-soft)', marginTop: '4px' }}>
-                      {'Fundamentals of Nursing. Draft, changes save as you go.'}
+                      {'Fundamentals of Nursing. Draft. Rooms are not saved yet, so refreshing or closing this page clears them.'}
                     </p>
                   </div>
                   <div style={{ width: '210px' }}>
@@ -1474,6 +1661,14 @@ export default class ProfessorApp extends React.Component {
                     <button type="button" className="btn btn-line btn-small" onClick={vals.clearSamples}>
                       {'Clear the samples'}
                     </button>
+                  </div>
+                ) : null}
+                {vals.isCase ? (
+                  <div className="split-note">
+                    <strong>{'This room is a patient case.'}</strong>
+                    {
+                      ' Its questions are the steps of one story, asked in this order, and the patient\u2019s chart changes at each step. The case is a draft. Check every step, number and reason before students use it.'
+                    }
                   </div>
                 ) : null}
                 <div className="tabs" role="group" aria-label="What to customize">
@@ -1569,10 +1764,7 @@ export default class ProfessorApp extends React.Component {
                               >
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                                   <span className="label" style={{ color: 'var(--day-ink-soft)' }}>
-                                    {'Question '}
-                                    {vals.cur?.n}
-                                    {' of '}
-                                    {vals.qTotal}
+                                    {vals.d?.isNew ? 'Your new question' : 'Question ' + vals.cur?.n + ' of ' + vals.qTotal}
                                   </span>
                                   <span className={vals.cur?.chip}>{vals.cur?.statusName}</span>
                                   <span style={{ marginLeft: 'auto', display: 'flex', gap: '6px' }}>
@@ -1653,6 +1845,21 @@ export default class ProfessorApp extends React.Component {
                                         </div>
                                         <h2 style={{ fontSize: '22px', fontWeight: '650', lineHeight: '1.3' }}>{vals.cur?.prompt}</h2>
                                       </div>
+                                      {vals.isCase && vals.cur?.chart ? (
+                                        <div>
+                                          <h3 style={{ fontSize: '16px', marginBottom: '4px' }}>{'Patient chart at this step'}</h3>
+                                          <p
+                                            style={{
+                                              whiteSpace: 'pre-line',
+                                              background: 'var(--day-paper)',
+                                              borderRadius: '12px',
+                                              padding: '14px 16px',
+                                            }}
+                                          >
+                                            {vals.cur.chart}
+                                          </p>
+                                        </div>
+                                      ) : null}
                                       <div>
                                         <h3 style={{ fontSize: '16px', marginBottom: '8px' }}>{vals.cur?.ansHead}</h3>
                                         <ul style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -1671,7 +1878,16 @@ export default class ProfessorApp extends React.Component {
                                                 <span className="label" style={{ minWidth: '22px', fontSize: '15px' }}>
                                                   {a?.mark}
                                                 </span>
-                                                <span style={{ flex: '1' }}>{a?.text}</span>
+                                                <span style={{ flex: '1' }}>
+                                                  {a?.text}
+                                                  {a?.why ? (
+                                                    <span
+                                                      style={{ display: 'block', fontSize: 'var(--text-sm)', color: 'var(--day-ink-soft)' }}
+                                                    >
+                                                      {a.why}
+                                                    </span>
+                                                  ) : null}
+                                                </span>
                                                 <span style={{ fontSize: 'var(--text-xs)', fontWeight: '650', textAlign: 'right' }}>
                                                   {a?.side}
                                                 </span>
@@ -1767,9 +1983,11 @@ export default class ProfessorApp extends React.Component {
                                         <button type="button" className="btn btn-line" onClick={vals.startEdit}>
                                           {'Edit question'}
                                         </button>
-                                        <button type="button" className="btn btn-line" onClick={vals.replaceAI}>
-                                          {'Replace with a new AI version'}
-                                        </button>
+                                        {vals.cur?.canReplace ? (
+                                          <button type="button" className="btn btn-line" onClick={vals.replaceAI}>
+                                            {'Replace with a new AI version'}
+                                          </button>
+                                        ) : null}
                                         <button type="button" className="btn btn-danger" onClick={vals.removeQ}>
                                           {'Delete question'}
                                         </button>
@@ -1804,6 +2022,21 @@ export default class ProfessorApp extends React.Component {
                                           onChange={vals.setD?.prompt}
                                         />
                                       </div>
+                                      {vals.isCase ? (
+                                        <div className="field">
+                                          <label htmlFor="ed-c">{'What the patient\u2019s chart shows at this step'}</label>
+                                          <textarea
+                                            className="input"
+                                            id="ed-c"
+                                            rows="6"
+                                            value={vals.d?.chart || ''}
+                                            onChange={vals.setD?.chart}
+                                          />
+                                          <span className="help">
+                                            {'The first line is the heading. Then put one finding on each line, such as Heart rate: 84.'}
+                                          </span>
+                                        </div>
+                                      ) : null}
                                       <fieldset
                                         style={{
                                           border: '0',
@@ -1821,47 +2054,58 @@ export default class ProfessorApp extends React.Component {
                                         </legend>
                                         {(vals.dRows ?? []).map((r, i1) => (
                                           <React.Fragment key={i1}>
-                                            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                                              {r?.tick ? (
-                                                <>
-                                                  <input
-                                                    type="checkbox"
-                                                    checked={r?.ok}
-                                                    onChange={r?.toggle}
-                                                    aria-label={r?.okLabel}
-                                                    style={{ width: '26px', height: '26px', accentColor: '#0E5A4C', flex: 'none' }}
-                                                  />
-                                                </>
-                                              ) : null}
-                                              {r?.num ? (
-                                                <>
-                                                  <span className="label">{r?.n}</span>
-                                                </>
-                                              ) : null}
-                                              <input className="input" aria-label={r?.aLabel} value={r?.a} onChange={r?.setA} />
-                                              {r?.two ? (
-                                                <>
-                                                  <input className="input" aria-label={r?.bLabel} value={r?.b} onChange={r?.setB} />
-                                                </>
-                                              ) : null}
-                                              {r?.can ? (
-                                                <>
-                                                  <button
-                                                    type="button"
-                                                    className="btn btn-line btn-icon"
-                                                    aria-label={r?.rmLabel}
-                                                    onClick={r?.remove}
-                                                  >
-                                                    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-                                                      <path
-                                                        d="M2 2l10 10M12 2L2 12"
-                                                        stroke="currentColor"
-                                                        strokeWidth="2.2"
-                                                        strokeLinecap="round"
-                                                      />
-                                                    </svg>
-                                                  </button>
-                                                </>
+                                            <div className="ans-row">
+                                              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                                                {r?.tick ? (
+                                                  <>
+                                                    <input
+                                                      type="checkbox"
+                                                      checked={r?.ok}
+                                                      onChange={r?.toggle}
+                                                      aria-label={r?.okLabel}
+                                                      style={{ width: '26px', height: '26px', accentColor: '#0E5A4C', flex: 'none' }}
+                                                    />
+                                                  </>
+                                                ) : null}
+                                                {r?.num ? (
+                                                  <>
+                                                    <span className="label">{r?.n}</span>
+                                                  </>
+                                                ) : null}
+                                                <input className="input" aria-label={r?.aLabel} value={r?.a} onChange={r?.setA} />
+                                                {r?.two ? (
+                                                  <>
+                                                    <input className="input" aria-label={r?.bLabel} value={r?.b} onChange={r?.setB} />
+                                                  </>
+                                                ) : null}
+                                                {r?.can ? (
+                                                  <>
+                                                    <button
+                                                      type="button"
+                                                      className="btn btn-line btn-icon"
+                                                      aria-label={r?.rmLabel}
+                                                      onClick={r?.remove}
+                                                    >
+                                                      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                                                        <path
+                                                          d="M2 2l10 10M12 2L2 12"
+                                                          stroke="currentColor"
+                                                          strokeWidth="2.2"
+                                                          strokeLinecap="round"
+                                                        />
+                                                      </svg>
+                                                    </button>
+                                                  </>
+                                                ) : null}
+                                              </div>
+                                              {r?.hasWhy ? (
+                                                <input
+                                                  className="input ans-why"
+                                                  aria-label={r?.whyLabel + ' (answer ' + r?.n + ')'}
+                                                  placeholder={r?.whyLabel}
+                                                  value={r?.why}
+                                                  onChange={r?.setWhy}
+                                                />
                                               ) : null}
                                             </div>
                                           </React.Fragment>
@@ -1874,7 +2118,7 @@ export default class ProfessorApp extends React.Component {
                                               style={{ alignSelf: 'flex-start' }}
                                               onClick={vals.addRow}
                                             >
-                                              {'Add another answer'}
+                                              {vals.dMoreLabel}
                                             </button>
                                           </>
                                         ) : null}
@@ -2199,6 +2443,7 @@ export default class ProfessorApp extends React.Component {
                           tries={vals.room?.tries}
                           explain={vals.room?.explain}
                           extra={vals.room?.extra}
+                          patient={vals.room?.patient}
                           w={'390px'}
                           h={'796px'}
                         />
@@ -2248,6 +2493,7 @@ export default class ProfessorApp extends React.Component {
                       tries={vals.room?.tries}
                       explain={vals.room?.explain}
                       extra={vals.room?.extra}
+                      patient={vals.room?.patient}
                       w={'100%'}
                       h={vals.apv?.ih}
                     />
@@ -2364,7 +2610,7 @@ export default class ProfessorApp extends React.Component {
                           {vals.copyLabel}
                         </button>
                       </div>
-                      <span className="help">{'Anyone with the link can sign up with a student ID.'}</span>
+                      <span className="help">{'This is a sample. Real links are not working yet, so do not send it to your class.'}</span>
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '16px' }}>
                       <div className="field">
@@ -2391,7 +2637,7 @@ export default class ProfessorApp extends React.Component {
                       </>
                     ) : null}
                     <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-                      <a className="btn btn-line" href="#/play/simlab">
+                      <a className="btn btn-line" href="#/play/mine" target="_blank" rel="noreferrer" onClick={vals.keepForPlay}>
                         {'Open it as a student'}
                       </a>
                       <button type="button" className="btn btn-line" onClick={vals.go?.results}>

@@ -6,9 +6,9 @@ export const ROOMS = {
   haunted: { src: './rooms/haunted/index.html', title: 'Night Shift: Locked in the Haunted Ward' },
 };
 
-export function roomSet({ title, story, course, mins, extra, hints, tries, explain, accent, questions }, start = '', preview = false) {
+export function roomSet({ title, story, course, mins, extra, hints, tries, explain, accent, questions, patient }, start = '', preview = false) {
   return JSON.stringify({
-    erooms: 1, title, story, course, mins, extra, hints, tries, explain, accent, start, preview,
-    questions: (questions || []).map(({ id, type, prompt, items, expl, hint }) => ({ id, type, prompt, items, expl, hint })),
+    erooms: 1, title, story, course, mins, extra, hints, tries, explain, accent, patient: patient || null, start, preview,
+    questions: (questions || []).map(({ id, type, prompt, items, expl, hint, chart }) => ({ id, type, prompt, items, expl, hint, chart })),
   });
 }

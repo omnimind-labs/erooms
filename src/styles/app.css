@@ -147,3 +147,7 @@ html:has(.game), html:has(.game-room), html:has(.splash) { overflow: hidden; ove
 .split-list { display: flex; flex-direction: column; gap: 8px; }
 .split-note { background: var(--warn-bg); color: var(--tape-ink); border-radius: 12px; padding: 14px 18px; }
 .split-go { display: flex; gap: 12px; flex-wrap: wrap; }
+
+/* One answer in the question editor, with the reason under it. */
+.ans-row { display: grid; gap: 6px; padding-bottom: 8px; }
+.ans-why { font-size: var(--text-sm); }
