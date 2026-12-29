@@ -364,7 +364,7 @@ const QUESTIONS = {
   /* Not a question: finding the chart under the bed gives the last number. */
   mc: { id: 'q5', kind: 'Look closer', find: true, prompt: 'Find the missing chart.' },
 };
-const TRIES = 3, HINTS = 3;
+let TRIES = 3, HINTS = 3;   // a professor's set can change these (see quiz.js)
 
 /* ---------------------------------------------------------------------------
    ANSWER CHECKING
@@ -400,21 +400,24 @@ const mockServer = (() => {
     reset() { wrong = {}; done = {}; },
     check(id, a) {
       const k = KEY[id]; let ok = false, message = '';
-      if (k.type === 'dose') { ok = Math.abs(parseFloat(a) - k.answer) < 1e-9; message = `${a} mL doesn\u2019t open this lock.`; }
+      if (k.type === 'dose') { ok = Math.abs(parseFloat(a) - k.answer) < 1e-9; message = `${a} ${k.unit ?? 'mL'} doesn\u2019t open this lock.`; }
       if (k.type === 'order') { const n = k.answer.filter((v, i) => a[i] === v).length; ok = n === k.answer.length; message = `${n} of ${k.answer.length} are in the right place.`; }
       if (k.type === 'pairs') { const ids = Object.keys(k.answer), n = ids.filter((l) => a[l] === k.answer[l]).length; ok = n === ids.length; message = `${n} of ${ids.length} matches are right.`; }
       if (k.type === 'select') { ok = a.length === k.answer.length && k.answer.every((v) => a.includes(v)); message = 'That isn\u2019t the full set of right answers.'; }
-      if (k.type === 'find') ok = a === k.answer;
-      const over = { digit: k.digit, explanation: k.explanation, answer: k.answer };
+      if (k.type === 'find' || k.type === 'free') ok = a === k.answer;
+      if (k.type === 'mc') { ok = a === k.answer; message = 'That isn\u2019t the right answer.'; }
+      const over = { digit: k.digit, more: !!k.more, explanation: k.explanation, answer: k.answer };
       if (ok) { done[id] = true; return { result: 'ok', ...over }; }
       wrong[id] = (wrong[id] || 0) + 1;
       if (wrong[id] >= TRIES) { done[id] = true; return { result: 'out', message, ...over }; }
       return { result: 'no', message, triesLeft: TRIES - wrong[id] };
     },
     door(code) { return ORDER.every((t) => done[QUESTIONS[t].id]) && code === ORDER.map((t) => KEY[QUESTIONS[t].id].digit).join(''); },
-    cheat() { return Object.fromEntries(ORDER.map((t) => [t, KEY[QUESTIONS[t].id]])); },   // prototype menu only
+    keys: KEY,   // for quiz.js, which adds the professor's questions
   };
 })();
+const quiz = eroomsQuiz({ QUESTIONS, ORDER, keys: mockServer.keys });
+TRIES = quiz.tries; HINTS = quiz.hints;
 
 /* ---------------------------------------------------------------------------
    SOUND
@@ -521,12 +524,13 @@ function freshState(keep) {
     view: 1, mode: null, scale: 1, total: 1200, left: 1200, startedAt: 0, running: false, ended: false,
     motion: keep ? keep.motion : true, hintsLeft: HINTS, hintsUsed: 0,
     flags: new Set(), bag: [], seen: new Set(), found: new Set(),
-    P: Object.fromEntries(ORDER.map((t) => [t, { wrong: 0, done: false, out: false, hint: false, digit: null, fb: null, busy: false, ans: t === 'order' ? [] : t === 'pairs' ? {} : t === 'select' ? [] : t === 'dose' ? '' : null, sel: null }])),
+    P: quiz.fresh(),
     cu: null, bedView: 'bed', says: {}, skel: 0,
   };
 }
 const has = (f) => S.flags.has(f), inBag = (i) => S.bag.includes(i);
-const solved = () => ORDER.filter((t) => S.P[t].done).length;
+const isDone = (t) => S.P[t].done && !S.P[t].more;   // the spot's last question is answered
+const solved = () => ORDER.filter(isDone).length;
 
 /* ---------------------------------------------------------------------------
    ELEMENTS
@@ -564,7 +568,7 @@ function buildWorld() {
 /* Names, tags and states of everything that can be tapped. */
 function spotState(s) {
   if (s.kind === 'door') return has('ready') ? ['ready', 'Exit door, ready to open'] : ['locked', `Exit door, locked. ${solved()} of 5 numbers found`];
-  if (s.kind === 'puzzle') return S.P[s.q].done ? ['solved', `${s.name}, solved`] : ['locked', `${s.name}, puzzle not solved yet`];
+  if (s.kind === 'puzzle') return isDone(s.q) ? ['solved', `${s.name}, solved`] : ['locked', `${s.name}, puzzle not solved yet`];
   return ['', s.name];
 }
 function paintRoom() {
@@ -724,7 +728,7 @@ function drawCu(just) {
   $('.kicker', box).textContent = typeof def.kicker === 'function' ? def.kicker() : def.kicker || 'Close-up';
   box.dataset.skin = def.skin || 'device';
   main.innerHTML = def.body(just || '');
-  if (keep) { const again = $(`[data-k="${keep}"]`, main); if (again && !again.disabled) again.focus({ preventScroll: true }); else $('#cu-h').focus({ preventScroll: true }); }
+  if (keep) { const again = $(`[data-k="${keep}"]`, main); if (again && !again.disabled) { again.focus({ preventScroll: true }); if (again.matches('input')) again.setSelectionRange(99, 99); } else $('#cu-h').focus({ preventScroll: true }); }
 }
 function closeCu(silent) {
   if (!S.cu) return;
@@ -740,6 +744,7 @@ el.cuWrap.addEventListener('click', (e) => {
   if (b.dataset.act === 'done') { closeCu(); if (has('ready')) pointAt('door'); return; }
   if (b.dataset.act === 'use') return useItem(b.dataset.arg);
   if (b.dataset.act === 'hint') return useHint(b.dataset.arg);
+  if (b.dataset.act === 'nextq') { const t = b.dataset.arg; quiz.next(S, t); drawCu(); $('#cu-h').focus({ preventScroll: true }); return say('Next question. ' + QUESTIONS[t].prompt); }
   CU[S.cu].act(b.dataset.act, b.dataset.arg, e.detail > 0);   // the last argument: true for a mouse or touch press
 });
 el.cuWrap.addEventListener('input', (e) => { const def = CU[S.cu]; if (def && def.input) def.input(e.target); });
@@ -749,18 +754,18 @@ const sayBox = (text, extra) => `<div class="cu-say"><p>${esc(text)}</p>${extra 
 const useBtn = (item, label) => `<button type="button" class="btn btn-lamp" data-act="use" data-arg="${item}" data-k="use-${item}">${label}</button>`;
 const zone = (act, label, box, done, arg) => `<button type="button" class="zone" data-act="${act}"${arg ? ` data-arg="${arg}"` : ''} data-k="z-${act}${arg || ''}" aria-label="${esc(label)}" data-done="${!!done}" style="left:${box[0]}%;top:${box[1]}%;width:${box[2]}%;height:${box[3]}%"></button>`;
 
-const ASKED = ORDER.filter((t) => !QUESTIONS[t].find);   // the ones that are real questions, for the score
 /* The parts every puzzle shares: hint, feedback, and the buttons under it. */
 function puzzleFoot(type, checkLabel) {
   const p = S.P[type], q = QUESTIONS[type]; let h = '';
-  if (p.hint && !p.done) h += `<p class="hintbox"><strong>Hint.</strong> ${esc(q.hint)}</p>`;
+  if (p.hint && !p.done && q.hint) h += `<p class="hintbox"><strong>Hint.</strong> ${esc(q.hint)}</p>`;
   if (p.fb) {
     const kind = p.fb.kind, icon = kind === 'ok' ? 'M8 14.5l4.5 4.5L20.5 10' : kind === 'empty' ? 'M14 8v7M14 19.5v.1' : 'M9.5 9.5l9 9M18.5 9.5l-9 9';
-    const title = { ok: q.find ? 'Chart found' : 'Correct, it\u2019s open', no: 'Not yet', out: 'Here\u2019s the answer', empty: 'Almost there' }[kind];
-    h += `<div class="fb" data-kind="${kind}" id="fb" tabindex="-1"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12.5" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="${icon}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>${title}</b><p>${esc(p.fb.text)}</p></div>${p.done ? `<div class="piece"><span class="digit" data-on="true">${p.digit}</span>Code piece</div>` : ''}</div>`;
+    const title = { ok: q.find ? 'Chart found' : p.more ? 'Correct' : 'Correct, it\u2019s open', no: 'Not yet', out: 'Here\u2019s the answer', empty: 'Almost there' }[kind];
+    h += `<div class="fb" data-kind="${kind}" id="fb" tabindex="-1"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12.5" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="${icon}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>${title}</b><p>${esc(p.fb.text)}</p></div>${p.done && !p.more ? `<div class="piece"><span class="digit" data-on="true">${p.digit}</span>Code piece</div>` : ''}</div>`;
   }
-  if (p.done) h += `<button type="button" class="btn btn-lamp" data-act="done" data-k="done">${has('ready') ? 'Go to the exit door' : 'Take the number and keep looking'}</button>`;
-  else h += `<div class="row"><button type="button" class="btn btn-night" data-act="hint" data-arg="${type}" data-k="hint"${p.hint || !S.hintsLeft ? ' disabled' : ''}>${p.hint ? 'Hint shown' : S.hintsLeft ? `Use a hint (${S.hintsLeft} left)` : 'No hints left'}</button><button type="button" class="btn btn-lamp" data-act="check" data-k="check"${p.busy ? ' aria-disabled="true"' : ''}>${p.busy ? 'Checking\u2026' : checkLabel || 'Check my answer'}</button></div>`;
+  if (p.done && p.more) h += `<button type="button" class="btn btn-lamp" data-act="nextq" data-arg="${type}" data-k="nextq">Next question</button>`;
+  else if (p.done) h += `<button type="button" class="btn btn-lamp" data-act="done" data-k="done">${has('ready') ? 'Go to the exit door' : 'Take the number and keep looking'}</button>`;
+  else h += `<div class="row">${!q.hint || !HINTS ? '' : `<button type="button" class="btn btn-night" data-act="hint" data-arg="${type}" data-k="hint"${p.hint || !S.hintsLeft ? ' disabled' : ''}>${p.hint ? 'Hint shown' : S.hintsLeft ? `Use a hint (${S.hintsLeft} left)` : 'No hints left'}</button>`}<button type="button" class="btn btn-lamp" data-act="check" data-k="check"${p.busy ? ' aria-disabled="true"' : ''}>${p.busy ? 'Checking\u2026' : q.free ? 'Take the number' : checkLabel || 'Check my answer'}</button></div>`;
   return h;
 }
 function useHint(type) { const p = S.P[type]; if (p.hint || !S.hintsLeft) return; p.hint = true; S.hintsLeft--; S.hintsUsed++; sound.play('hint'); drawCu(); say('Hint. ' + QUESTIONS[type].hint); }
@@ -773,17 +778,18 @@ async function submit(type, answer) {
   if (r.result === 'no') { p.wrong++; p.fb = { kind: 'no', text: `${r.message} ${r.triesLeft} ${r.triesLeft === 1 ? 'try' : 'tries'} left.` }; sound.play('no'); }
   else {
     p.done = true; p.digit = r.digit; p.key = r.answer;
-    if (r.result === 'ok') { p.fb = { kind: 'ok', text: r.explanation }; sound.play('ok'); }
-    else { p.wrong++; p.out = true; p.fb = { kind: 'out', text: `${r.explanation} You can review this one at the end.` }; sound.play('no'); }
-    p.expl = r.explanation; S.flags.add(type);
+    if (r.result === 'ok') { p.fb = { kind: 'ok', text: quiz.explain(true, r.explanation) }; sound.play('ok'); }
+    else { p.wrong++; p.out = true; p.fb = { kind: 'out', text: `${quiz.explain(false, r.explanation)} You can review this one at the end.` }; sound.play('no'); }
+    p.expl = r.explanation; p.more = !!r.more; if (!p.more) S.flags.add(type);
     if (solved() === ORDER.length) { S.flags.add('ready'); sound.play('ready'); }
-    paintHud(type); paintRoom();
+    paintHud(p.more ? null : type); paintRoom();
   }
   if (S.cu) { drawCu(); const fb = $('#fb'); if (fb) fb.focus({ preventScroll: true }); if (fb && fb.scrollIntoView) fb.scrollIntoView({ block: 'nearest' }); }
   const title = { ok: QUESTIONS[type].find ? 'Chart found.' : 'Correct, it\u2019s open.', no: 'Not yet.', out: 'Here\u2019s the answer.' }[p.fb.kind];
-  say(`${title} ${p.fb.text}${p.done ? ` Code number ${p.digit} found. ${solved()} of 5.${has('ready') ? ' You have every number. Go to the exit door.' : ''}` : ''}`);
+  say(`${title} ${p.fb.text}${isDone(type) ? ` Code number ${p.digit} found. ${solved()} of 5.${has('ready') ? ' You have every number. Go to the exit door.' : ''}` : ''}`);
 }
 
+const LABEL = quiz.custom ? 'The label says: Practice bottle. Not real medicine.' : 'The label says: Amoxicillin oral suspension, 250 mg per 5 mL.';
 let vault = null;
 const CU = {
   /* --- Scrub corner --- */
@@ -858,8 +864,8 @@ const CU = {
       const pair = p.done ? p.key : p.ans, rname = (id) => q.right.find((r) => r[0] === id)[1];
       const rows = q.left.map(([id, t]) => `<button type="button" class="lab" data-act="lab" data-arg="${id}" data-k="lab-${id}" aria-pressed="${p.sel === id}" data-set="${!!pair[id]}"${p.done ? ' disabled' : ''}><span>${esc(t)}</span><span>${pair[id] ? esc(rname(pair[id])) : 'No match yet'}</span></button>`).join('');
       const chips = p.done ? '' : `<div class="chips" role="group" aria-label="Ranges to place">${q.right.map(([id, t]) => { const used = Object.values(p.ans).includes(id); return `<button type="button" class="chip" data-act="range" data-arg="${id}" data-k="r-${id}" data-used="${used}" aria-label="${esc(t)}${used ? ', already placed' : ''}">${esc(t)}</button>`; }).join('')}</div>`;
-      const tip = p.done ? '' : p.sel ? `Now tap the range for ${q.left.find((l) => l[0] === p.sel)[1]}.` : 'Tap a lab, then tap its range.';
-      return `<div class="cu-body q"><h3 class="cu-q">${esc(q.prompt)}</h3><div class="mon" data-on="true"><div class="mon-screen"><div class="mon-head"><span>LAB RESULTS</span><span>SIM MANIKIN 07</span></div><svg class="trace" viewBox="0 0 300 30" preserveAspectRatio="none" aria-hidden="true"><path d="M0 18h40l6-12 8 22 7-16 5 6h50l6-12 8 22 7-16 5 6h50l6-12 8 22 7-16 5 6h70"/></svg>${rows}${chips}</div></div>
+      const tip = p.done ? '' : p.sel ? `Now tap the ${quiz.custom ? 'match' : 'range'} for ${q.left.find((l) => l[0] === p.sel)[1]}.` : quiz.custom ? 'Tap an item, then tap its match.' : 'Tap a lab, then tap its range.';
+      return `<div class="cu-body q"><h3 class="cu-q">${esc(q.prompt)}</h3><div class="mon" data-on="true"><div class="mon-screen"><div class="mon-head"><span>${quiz.custom ? 'MATCH UP' : 'LAB RESULTS'}</span><span>SIM MANIKIN 07</span></div><svg class="trace" viewBox="0 0 300 30" preserveAspectRatio="none" aria-hidden="true"><path d="M0 18h40l6-12 8 22 7-16 5 6h50l6-12 8 22 7-16 5 6h50l6-12 8 22 7-16 5 6h70"/></svg>${rows}${chips}</div></div>
 <div class="cu-side">${tip ? `<p class="tip">${esc(tip)}</p>` : ''}${puzzleFoot('pairs')}</div></div>`;
     },
     act(a, arg) {
@@ -871,7 +877,7 @@ const CU = {
         p.ans[l] = arg; sound.play('match'); say(`${q.left.find((x) => x[0] === l)[1]} matched with ${q.right.find((x) => x[0] === arg)[1]}.`);
         p.sel = (q.left.find(([id]) => !p.ans[id]) || [null])[0];
       }
-      if (a === 'check') { if (Object.keys(p.ans).length < q.left.length) return notReady('pairs', 'Match every lab first.'); p.sel = null; return submit('pairs', { ...p.ans }); }
+      if (a === 'check') { if (Object.keys(p.ans).length < q.left.length) return notReady('pairs', quiz.custom ? 'Match every item first.' : 'Match every lab first.'); p.sel = null; return submit('pairs', { ...p.ans }); }
       if (p.fb && p.fb.kind !== 'ok') p.fb = null;
       drawCu();
     },
@@ -933,19 +939,19 @@ const CU = {
     title: 'Med cart', kicker: () => has('bottle') ? QUESTIONS.dose.kind : 'Look closer',
     body(just) {
       const p = S.P.dose, q = QUESTIONS.dose, open = has('drawer'), read = has('bottle');
-      const slip = '<div class="slip"><b>ORDER FOR MANIKIN 07</b><strong>Amoxicillin 500 mg</strong><br>by mouth</div>';
-      const bottle = read ? '<div class="bottle"><div><b>ORAL SUSPENSION</b><strong>Amoxicillin</strong><br>250 mg per 5 mL</div></div>' : '';
+      const slip = quiz.custom ? '<div class="slip"><b>FOR MANIKIN 07</b><strong>Tonight\u2019s order</strong><br>is on the pump</div>' : '<div class="slip"><b>ORDER FOR MANIKIN 07</b><strong>Amoxicillin 500 mg</strong><br>by mouth</div>';
+      const bottle = read ? quiz.custom ? '<div class="bottle"><div><b>PRACTICE BOTTLE</b><strong>Not real medicine</strong><br>For the sim lab only</div></div>' : '<div class="bottle"><div><b>ORAL SUSPENSION</b><strong>Amoxicillin</strong><br>250 mg per 5 mL</div></div>' : '';
       const things = open ? `<div class="drawer-in"><button type="button" class="thing" data-act="bottle" data-k="bottle">${ICON.bottle}<span>${read ? 'Medicine bottle' : 'Medicine bottle. Read the label'}</span></button><button type="button" class="thing" data-act="bat" data-k="bat"${has('bat') ? ' disabled' : ''}>${ICON.batteries}<span>${has('bat') ? 'Batteries, taken' : 'Batteries'}</span></button></div>` : '';
       const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'].map((k) => `<button type="button" class="key" data-act="key" data-arg="${k}" data-k="key-${k}" aria-label="${k === 'del' ? 'Delete last number' : k === '.' ? 'Decimal point' : k}">${k === 'del' ? ICON.del : k}</button>`).join('');
       const pump = !read ? '<div class="pump"><p class="pump-sleep">PUMP ASLEEP<br>Read the medicine label to wake it</p></div>'
         : `<form class="pump" novalidate><div class="pump-screen"><input id="dose-in" data-k="dose-in" inputmode="none" autocomplete="off" aria-label="Your answer in ${q.unit}" value="${esc(p.done ? String(p.key) : p.ans)}"${p.done ? ' disabled' : ''}><span>${q.unit}</span></div>${p.done ? '' : `<div class="keys">${keys}</div>`}</form>`;
-      const side = read ? `${pump}${puzzleFoot('dose')}` : `${sayBox(S.says.cart || 'An order slip is clipped to the med cart, and the pump is asleep. The medicine must be in a drawer.')}${pump}`;
+      const side = read ? (quiz.plain('dose') ? quiz.side('dose') : `${pump}${puzzleFoot('dose')}`) : `${sayBox(S.says.cart || 'An order slip is clipped to the med cart, and the pump is asleep. The medicine must be in a drawer.')}${pump}`;
       return `<div class="cu-body${read ? ' q' : ''}">${read ? `<h3 class="cu-q">${esc(q.prompt).replace(/(\d) (mL|mg)/g, '$1&nbsp;$2')}</h3>` : ''}<div class="cartbox" data-just="${just}"><div class="cart-top">${slip}${bottle}</div><button type="button" class="drawer" data-act="drawer" data-k="drawer" aria-expanded="${open}">${open ? 'Close the top drawer' : 'Open the top drawer'}</button>${things}</div><div class="cu-side">${side}</div></div>`;
     },
     act(a, arg, pointer) {
       const p = S.P.dose;
       if (a === 'drawer') { const on = !has('drawer'); flag('drawer', on); sound.play('drawer'); setSay(on ? 'The drawer slides open. Inside are a medicine bottle and two batteries.' : 'You slide the drawer shut.'); return drawCu(on ? 'drawer' : ''); }
-      if (a === 'bottle') { const first = !has('bottle'); flag('bottle'); sound.play('click'); drawCu(); if (first) { say('The label says: Amoxicillin oral suspension, 250 mg per 5 mL. The pump wakes up. ' + QUESTIONS.dose.prompt); const i = $('#dose-in'); if (i) i.focus({ preventScroll: true }); } else say('The label says: Amoxicillin oral suspension, 250 mg per 5 mL.'); return; }
+      if (a === 'bottle') { const first = !has('bottle'); flag('bottle'); sound.play('click'); drawCu(); if (first) { say(`${LABEL} The pump wakes up. ${QUESTIONS.dose.prompt}`); const i = $('#dose-in'); if (i) i.focus({ preventScroll: true }); } else say(LABEL); return; }
       if (a === 'bat') { if (!has('bat')) { flag('bat'); take('batteries'); setSay('You take the two batteries.'); } return drawCu(); }
       if (a === 'key') { if (p.done) return; if (arg === 'del') { p.ans = p.ans.slice(0, -1); sound.play('del'); } else if (!(arg === '.' && p.ans.includes('.')) && p.ans.length < 7) { p.ans += arg; sound.play('key'); } if (p.fb && p.fb.kind !== 'ok') p.fb = null; drawCu(); if (pointer) $('#dose-in').focus({ preventScroll: true }); return; }
       if (a === 'check') return this.submit();
@@ -983,6 +989,13 @@ const CU = {
     use: { water() { if (has('bloom')) return false; S.bag[S.bag.indexOf('water')] = 'cup'; paintBag(); flag('bloom'); sound.play('bloom'); setSay((discover('bloom') ? 'Surprise found: green thumb. ' : '') + 'You pour the water in. The leaves lift, and a yellow flower pops open. Somebody is grateful.'); drawCu(); paintRoom(); return true; } },
   },
 };
+/* The four puzzle spots, for quiz.js: which close-up, when its question shows, and what gets it there. */
+quiz.adopt(CU, {
+  order: { cu: 'ppe', fits: () => false },                          // the pegs are drawn for the four PPE items only
+  pairs: { cu: 'monitor', ready: () => has('power'), flags: ['power'] },
+  dose: { cu: 'cart', ready: () => has('bottle'), flags: ['drawer', 'bottle'], inline: true },
+  select: { cu: 'cabinet', ready: () => has('unlocked'), flags: ['unlocked'], fits: () => false },   // its stickers say CONTACT
+}, { state: () => S, foot: puzzleFoot, submit, notReady, say, draw: () => drawCu(), play: (n) => sound.play(n) });
 
 /* ---------------------------------------------------------------------------
    THE BAG: look at a thing, use it where you are, or put two things together
@@ -1031,23 +1044,23 @@ el.bag.addEventListener('click', (e) => { const b = e.target.closest('button[dat
 function blockers() {   // for each puzzle: where it is, what is in the way, where to look next
   return {
     order: { spot: 'ppe', why: 'Not solved yet', next: ['ppe', 'Start with the PPE station in the scrub corner.'] },
-    pairs: { spot: 'monitor', why: has('power') ? 'Switched on. Not solved yet' : 'No power', next: has('power') ? ['monitor', 'The bedside monitor is on now. Match the labs on its screen.'] : ['panel', 'The bedside monitor has no power. Look at the switch panel in the scrub corner.'] },
+    pairs: { spot: 'monitor', why: has('power') ? 'Switched on. Not solved yet' : 'No power', next: has('power') ? ['monitor', 'The bedside monitor is on now. Solve what is on its screen.'] : ['panel', 'The bedside monitor has no power. Look at the switch panel in the scrub corner.'] },
     dose: { spot: 'cart', why: has('bottle') ? 'Not solved yet' : 'The pump is asleep', next: ['cart', has('bottle') ? 'The med cart is waiting for your answer.' : has('drawer') ? 'Read the label on the medicine bottle in the cart drawer.' : 'Open the top drawer of the med cart and look inside.'] },
-    select: { spot: 'cabinet', why: has('unlocked') ? 'Open. Not solved yet' : 'Padlocked', next: has('unlocked') ? ['cabinet', 'The supply cabinet is open. Choose the right door cards.'] : inBag('key') ? ['cabinet', 'You have a small key. Try it on the supply cabinet.'] : ['coat', 'The supply cabinet needs a key. Check the pockets of the lab coat in the scrub corner.'] },
+    select: { spot: 'cabinet', why: has('unlocked') ? 'Open. Not solved yet' : 'Padlocked', next: has('unlocked') ? ['cabinet', 'The supply cabinet is open. Answer what is inside.'] : inBag('key') ? ['cabinet', 'You have a small key. Try it on the supply cabinet.'] : ['coat', 'The supply cabinet needs a key. Check the pockets of the lab coat in the scrub corner.'] },
     mc: { spot: 'bed', why: has('chart') ? 'Chart found. Number not read yet' : 'The chart is missing', next: has('chart') ? ['bed', 'Read the back of the chart at the bed.'] : has('lit') ? ['bed', 'Pick up the chart from under the bed.'] : inBag('torch') ? ['bed', 'Look under the bed and use your working penlight.'] : !has('pen') ? ['coat', 'Something is under the bed, but it is dark. A penlight is clipped in the lab coat\u2019s chest pocket.'] : !has('bat') ? ['cart', 'The penlight needs batteries. Look in the top drawer of the med cart.'] : [null, 'Tap the penlight in your bag and put it together with the batteries.'] },
   };
 }
 function nextStep() {
   if (has('ready')) return ['door', 'You have every number. Go to the exit door and punch in the code.'];
-  const b = blockers(), open = ORDER.filter((t) => !S.P[t].done);
+  const b = blockers(), open = ORDER.filter((t) => !isDone(t));
   const easy = open.find((t) => b[t].next[0] === b[t].spot) || open[0];
   return b[easy].next;
 }
 function openList() {
   const b = blockers(), d = el.dlgList;
-  const rows = ORDER.map((t) => { const p = S.P[t], s = SPOTS.find((x) => x.id === b[t].spot); return `<li data-done="${p.done}"><span class="st">${p.done ? ICON.check : ''}</span><span><b>${esc(s.name)}</b><small>${esc(VIEWS[s.view].name)}. ${p.done ? `${QUESTIONS[t].find ? 'Found' : 'Solved'}. Number ${p.digit}.` : esc(b[t].why) + '.'}</small></span>${p.done ? '' : `<button type="button" class="btn btn-line btn-small" data-go="${s.id}" aria-label="Go to the ${esc(s.name.toLowerCase())}">Go</button>`}</li>`; }).join('');
+  const rows = ORDER.map((t) => { const p = S.P[t], s = SPOTS.find((x) => x.id === b[t].spot); return `<li data-done="${isDone(t)}"><span class="st">${isDone(t) ? ICON.check : ''}</span><span><b>${esc(s.name)}</b><small>${esc(VIEWS[s.view].name)}. ${isDone(t) ? `${QUESTIONS[t].find ? 'Found' : 'Solved'}. Number ${p.digit}.` : esc(b[t].why) + '.'}</small></span>${isDone(t) ? '' : `<button type="button" class="btn btn-line btn-small" data-go="${s.id}" aria-label="Go to the ${esc(s.name.toLowerCase())}">Go</button>`}</li>`; }).join('');
   const sur = Object.entries(SURPRISES).map(([k, n]) => `<li data-on="${S.found.has(k)}">${S.found.has(k) ? esc(n) : '?'}</li>`).join('');
-  d.innerHTML = `<h2 tabindex="-1"><span>Tonight\u2019s list</span><span class="digits" role="img" aria-label="Exit code so far: ${ORDER.map((t) => S.P[t].digit ?? 'blank').join(', ')}">${ORDER.map((t) => `<span class="digit" data-on="${S.P[t].done}">${S.P[t].digit ?? '?'}</span>`).join('')}</span></h2>
+  d.innerHTML = `<h2 tabindex="-1"><span>Tonight\u2019s list</span><span class="digits" role="img" aria-label="Exit code so far: ${ORDER.map((t) => S.P[t].digit ?? 'blank').join(', ')}">${ORDER.map((t) => `<span class="digit" data-on="${isDone(t)}">${S.P[t].digit ?? '?'}</span>`).join('')}</span></h2>
 <p>${solved()} of 5 done. Each one gives you a number for the exit door.</p><ul class="todo">${rows}</ul>
 ${has('ready') ? '<button type="button" class="btn btn-ink" data-go="door">Go to the exit door</button>' : ''}
 <div class="found"><p>Surprises found: ${S.found.size} of ${Object.keys(SURPRISES).length}. They are just for fun.</p><ul aria-label="Surprises">${sur}</ul></div>
@@ -1091,8 +1104,7 @@ el.dlgMenu.addEventListener('click', (e) => {
   if (b.dataset.do === 'timeout') finish(false);
   if (b.dataset.do === 'solve') {
     if (S.cu) closeCu(true);
-    const key = mockServer.cheat();
-    ORDER.forEach((t) => { const p = S.P[t]; if (p.done) return; mockServer.check(QUESTIONS[t].id, key[t].answer); Object.assign(p, { done: true, digit: key[t].digit, key: key[t].answer, expl: key[t].explanation, fb: { kind: 'ok', text: key[t].explanation } }); S.flags.add(t); });
+    quiz.solveAll(S, mockServer);
     ['power', 'unlocked', 'chart', 'bottle', 'ready'].forEach((f) => S.flags.add(f)); drop('key'); paintHud(); paintRoom(); pointAt('door');
   }
 });
@@ -1116,14 +1128,13 @@ function finish(won) {
   [el.dlgMenu, el.dlgList, el.dlgItem, el.dlgLook].forEach((d) => d.open && d.close());
   if (S.cu) closeCu(true);
   if (!won) sound.play('lose');
-  const k = solved(), first = ASKED.filter((t) => S.P[t].done && !S.P[t].wrong).length, used = S.total - Math.max(0, S.left);
-  const missed = ORDER.filter((t) => S.P[t].wrong > 0 && S.P[t].done);
-  const answerText = (t) => { const p = S.P[t], q = QUESTIONS[t]; return t === 'dose' ? `${p.key} mL` : t === 'order' ? p.key.map((id) => q.items.find((i) => i[0] === id)[1]).join(', ') : t === 'pairs' ? q.left.map(([id, n]) => `${n}: ${q.right.find((r) => r[0] === p.key[id])[1]}`).join('. ') : t === 'select' ? p.key.map((id) => q.items.find((i) => i[0] === id)[1]).join(', ') : q.items.find((i) => i[0] === p.key)[1]; };
-  const stats = won ? [['Right first try', `${first} of ${ASKED.length}`], ['Time', mmss(used)], ['Hints used', `${S.hintsUsed} of ${HINTS}`], ['Surprises found', `${S.found.size} of ${Object.keys(SURPRISES).length}`]] : [['Unlocked', `${k} of 5`], ['Time', mmss(used)]];
+  const k = solved(), R = quiz.results(S), first = R.first, used = S.total - Math.max(0, S.left);
+  const missed = R.missed;
+  const stats = won ? [['Right first try', `${first} of ${R.asked}`], ['Time', mmss(used)], ...(HINTS ? [['Hints used', `${S.hintsUsed} of ${HINTS}`]] : []), ['Surprises found', `${S.found.size} of ${Object.keys(SURPRISES).length}`]] : [['Unlocked', `${k} of 5`], ['Time', mmss(used)]];
   el.end.innerHTML = `<div class="cover">${coverArt(won, won ? ORDER.map((t) => S.P[t].digit) : null)}</div><div class="page"><div><h1 tabindex="-1">${won ? 'You\u2019re out!' : 'Time ran out'}</h1><p class="soft" style="margin-top:8px">${won ? 'The door swings open and the hallway lights come on.' : `${k === 5 ? 'You had every number and only the door was left.' : `You were ${5 - k === 1 ? 'one number' : (5 - k) + ' numbers'} away.`} You know the room now, so the next run will be quicker.`}</p></div>
 <dl class="stats">${stats.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>
 ${!won ? '<button type="button" class="btn btn-lamp" data-again>Try the room again</button>' : ''}
-${missed.length ? `<section style="display:grid;gap:12px"><div class="review-top"><h2 style="font:650 22px/1.2 var(--font-display)">${won ? 'Review what you missed' : 'Look these over first'}</h2>${missed.length > 1 ? `<div class="pager"><button type="button" class="btn btn-night btn-icon" data-page="-1" aria-label="Previous question">${ICON.prev}</button><span role="status">1 of ${missed.length}</span><button type="button" class="btn btn-night btn-icon" data-page="1" aria-label="Next question">${ICON.next}</button></div>` : ''}</div><ul class="review">${missed.map((t, i) => `<li${i ? ' hidden' : ''}><strong>${esc(QUESTIONS[t].prompt)}</strong><p><b class="ans">Answer: </b>${esc(answerText(t))}</p><p>${esc(S.P[t].expl)}</p></li>`).join('')}</ul></section>` : won ? '<p>You got every question right the first time. Nothing to review.</p>' : ''}
+${missed.length ? `<section style="display:grid;gap:12px"><div class="review-top"><h2 style="font:650 22px/1.2 var(--font-display)">${quiz.atEnd ? 'Review your answers' : won ? 'Review what you missed' : 'Look these over first'}</h2>${missed.length > 1 ? `<div class="pager"><button type="button" class="btn btn-night btn-icon" data-page="-1" aria-label="Previous question">${ICON.prev}</button><span role="status">1 of ${missed.length}</span><button type="button" class="btn btn-night btn-icon" data-page="1" aria-label="Next question">${ICON.next}</button></div>` : ''}</div><ul class="review">${missed.map((t, i) => `<li${i ? ' hidden' : ''}><strong>${esc(t.prompt)}</strong><p><b class="ans">Answer: </b>${esc(t.answer)}</p><p>${esc(t.expl)}</p></li>`).join('')}</ul></section>` : won ? '<p>You got every question right the first time. Nothing to review.</p>' : ''}
 ${won ? '<button type="button" class="btn btn-lamp" data-again>Play the room again</button>' : ''}</div>`;
   el.game.hidden = true; el.end.hidden = false; $('h1', el.end).focus({ preventScroll: true });
   if (won && !still()) confetti();
@@ -1139,6 +1150,7 @@ function confetti() {
 /* ---------------------------------------------------------------------------
    WIRING
    --------------------------------------------------------------------------- */
+quiz.dress(document.title);
 S = freshState();
 wireStage();
 $('#start').addEventListener('click', begin);
@@ -1199,5 +1211,6 @@ addEventListener('resize', fitWindow);
 if (document.fonts) document.fonts.ready.then(fitWindow);
 fitWindow();
 showIntro();
+quiz.boot(begin, () => S, (t, spot) => { (spot.flags || []).forEach((f) => S.flags.add(f)); paintFlags(); paintRoom(); el.toast.innerHTML = ''; openCu(spot.cu); });
 window.eroomsRoom = { state: () => S, go, pointAt };   // handy in the console; not used by the game
 })();

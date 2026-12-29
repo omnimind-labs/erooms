@@ -12,6 +12,8 @@
     "promo": "vite build && node tools/record-promo.mjs"
   },
   "dependencies": {
+    "fflate": "^0.8.4",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

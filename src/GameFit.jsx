@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import StudentGame from './components/StudentGame.jsx';
+import { ROOMS, roomSet } from './rooms.js';
 
 /* The student game as a game screen: it fills the window, never scrolls, and sizes itself.
    1. On a big window the whole game is drawn larger, so it looks the same on any monitor.
@@ -8,10 +9,8 @@ import StudentGame from './components/StudentGame.jsx';
    MIN is the smallest text we accept. Below it the panel can scroll, as a safety net. */
 const MIN = 0.6;
 
-/* A theme with its own three-view room (public/rooms/<theme>) plays there: once the student has
-   signed up, the room takes over, with its own story, clock, puzzles and ending. */
-const ROOMS = { simlab: { src: './rooms/simlab/index.html', title: 'Night Shift: Locked in the Sim Lab' } };
-
+/* Every theme has its own three-view room (public/rooms/<theme>): once the student has signed up,
+   the room takes over, with its own story, clock, puzzles and ending. */
 export default function GameFit(props) {
   const host = useRef(null);
   const game = useRef(null);
@@ -68,7 +67,7 @@ export default function GameFit(props) {
   }, [inRoom]);
 
   if (inRoom) {
-    return <iframe className="game-room" src={room.src} title={room.title} onLoad={(e) => e.currentTarget.contentWindow.focus()} />;
+    return <iframe className="game-room" name={props.questions ? roomSet(props) : undefined} src={room.src} title={room.title} onLoad={(e) => e.currentTarget.contentWindow.focus()} />;
   }
 
   return (

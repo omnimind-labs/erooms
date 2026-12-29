@@ -1,7 +1,11 @@
-/* Imported from the eRooms design (Main.dc.html) by tools/dc-to-jsx.mjs. */
+/* Imported from the eRooms design (Main.dc.html) by tools/dc-to-jsx.mjs, then changed by hand:
+   the previews are the three-view rooms, a syllabus can be split into rooms, and there can be
+   several drafts. The import tool leaves this file alone unless it is run with --professor. */
 import React from 'react';
 import Scene from './Scene.jsx';
-import StudentGame from './StudentGame.jsx';
+import RoomPreview from '../RoomPreview.jsx';
+import SplitRooms from '../SplitRooms.jsx';
+import { readSyllabus, plan } from '../lib/syllabus.js';
 
 const TICK = 'M2 6.5l2.6 2.7L10 3',
   FLAG = 'M3 11V1.5h6.5L7.5 4l2 2.5H3',
@@ -124,6 +128,16 @@ const QS = () => [
     diff: 'Medium',
   },
 ];
+/* Stands in for a real syllabus when the prototype's sample files are used. */
+const SAMPLE_PLAN = () =>
+  plan(
+    [
+      ['Infection control', ['Hand hygiene', 'PPE', 'Isolation precautions']],
+      ['Medication safety', ['Dosage calculation', 'Safe administration']],
+      ['Lab values', ['Electrolytes', 'Blood glucose']],
+      ['Midterm review', []],
+    ].map(([title, topics], i) => ({ label: 'Week', n: i + 1, title, topics })),
+  );
 const ALT = {
   q1: 'An order reads: amoxicillin 500 mg by mouth. The bottle is labeled 250 mg per 5 mL. How many mL will you give?',
   q2: 'Arrange these PPE items in the order you put them on.',
@@ -132,6 +146,23 @@ const ALT = {
   q5: 'You are putting on PPE. Which item is the final one?',
   q6: '[Placeholder question, second AI version. Replace with your own.]',
 };
+const FRESH = () => ({
+  title: 'Night Shift: Locked in the Sim Lab',
+  story:
+    'It\u2019s 11 p.m. You stayed late to practice, and the sim lab door just locked behind you. Somewhere in this room are the pieces of tonight\u2019s exit code. Solve what you find, collect every number, and let yourself out.',
+  theme: 'simlab',
+  accent: '',
+  cover: 'room',
+  coverImg: '',
+  count: 5,
+  mins: 20,
+  hints: 3,
+  tries: 3,
+  level: 'Mixed',
+  explain: 'each',
+  extra: true,
+  types: { dose: true, order: true, pairs: true, select: true, mc: true },
+});
 export default class ProfessorApp extends React.Component {
   constructor(props) {
     super(props);
@@ -146,23 +177,7 @@ export default class ProfessorApp extends React.Component {
       draft: null,
       editErr: '',
       pv: null,
-      room: {
-        title: 'Night Shift: Locked in the Sim Lab',
-        story:
-          'It\u2019s 11 p.m. You stayed late to practice, and the sim lab door just locked behind you. Somewhere in this room are the pieces of tonight\u2019s exit code. Solve what you find, collect every number, and let yourself out.',
-        theme: 'simlab',
-        accent: '',
-        cover: 'room',
-        coverImg: '',
-        count: 5,
-        mins: 20,
-        hints: 3,
-        tries: 3,
-        level: 'Mixed',
-        explain: 'each',
-        extra: true,
-        types: { dose: true, order: true, pairs: true, select: true, mc: true },
-      },
+      room: FRESH(),
       files:
         scr === 'add'
           ? [
@@ -183,6 +198,9 @@ export default class ProfessorApp extends React.Component {
       opens: '2027-01-11T08:00',
       closes: '2027-01-18T23:59',
     };
+    this.state.mine = []; // the other rooms: { id, room, qs, live }
+    this.state.active = 'first'; // the one open in qs, room and live
+    this.state.split = scr === 'split' ? { ...SAMPLE_PLAN(), by: 'week', file: 'Fundamentals syllabus.docx' } : null;
     if (tab === 'edit') this.state.draft = JSON.parse(JSON.stringify(this.state.qs[2]));
     this.root = null;
     this.rootRef = (el) => {
@@ -225,24 +243,100 @@ export default class ProfessorApp extends React.Component {
   say(toast, undoTo) {
     this.setState({ toast, undoTo: undoTo || null });
   }
+  /* list holds File objects, or only names for the prototype's sample files. */
   addFiles(list) {
-    const f = list.map((n) => ({
-      name: n,
-      pct: 0,
-      kind: /quiz|test|exam/i.test(n) ? 'quiz' : 'overview',
-      bad: /\.(pdf|docx?)$/i.test(n) ? '' : 'type',
-    }));
+    const f = list.map((x) => {
+      const name = x.name || x,
+        real = typeof x !== 'string';
+      const ok = /\.(pdf|docx?)$/i.test(name) && !(real && /\.doc$/i.test(name));
+      const key = 'f' + (this.fileNo = (this.fileNo || 0) + 1);
+      const kind = /quiz|test|exam/i.test(name) ? 'quiz' : 'overview';
+      if (real && ok) this.read(key, x);
+      return {
+        key,
+        name,
+        pct: 0,
+        kind,
+        bad: ok ? '' : 'type',
+        reading: real && ok,
+        plan: !real && kind === 'overview' ? SAMPLE_PLAN() : null,
+      };
+    });
     this.setState((s) => ({ files: [...s.files, ...f] }));
     clearInterval(this.u);
     this.u = setInterval(
       () =>
         this.setState((s) => {
-          const files = s.files.map((x) => (x.bad || x.pct >= 100 ? x : { ...x, pct: Math.min(100, x.pct + 14) }));
+          const files = s.files.map((x) => (x.bad || x.pct >= 100 ? x : { ...x, pct: Math.min(x.reading ? 86 : 100, x.pct + 14) }));
           if (files.every((x) => x.bad || x.pct >= 100)) clearInterval(this.u);
           return { files };
         }),
       260,
     );
+  }
+  read(key, file) {
+    const done = (p) => this.setState((s) => ({ files: s.files.map((x) => (x.key === key ? { ...x, reading: false, ...p } : x)) }));
+    readSyllabus(file).then(
+      (found) => done({ plan: found }),
+      () => done({ bad: 'read' }),
+    );
+  }
+  /* A syllabus with weeks in it goes to the split screen first. */
+  build() {
+    const f = this.state.files.find((x) => !x.bad && x.kind === 'overview' && x.plan);
+    if (!f) return this.startGen();
+    this.setState({ scr: 'split', split: { ...f.plan, by: 'week', file: f.name } });
+  }
+  allRooms(s) {
+    const open = { id: s.active, room: s.room, qs: s.qs, live: s.live };
+    return s.mine.some((m) => m.id === s.active) ? s.mine.map((m) => (m.id === s.active ? open : m)) : [...s.mine, open];
+  }
+  openRoom(id, scr) {
+    this.setState((s) => {
+      const all = this.allRooms(s),
+        m = all.find((x) => x.id === id),
+        first = m.qs.find((x) => x.status !== 'ok') || m.qs[0] || {};
+      return {
+        mine: all,
+        active: id,
+        room: m.room,
+        qs: m.qs,
+        live: m.live,
+        sel: first.id,
+        draft: null,
+        pv: null,
+        tab: 'questions',
+        scr,
+        dlg: null,
+        toast: '',
+        undoTo: null,
+        res: null,
+      };
+    });
+  }
+  makeRooms() {
+    this.setState((s) => {
+      const list = (s.split.by === 'week' ? s.split.weeks : s.split.topics).filter((x) => x.on),
+        ids = Object.keys(THEMES),
+        stamp = Date.now();
+      const made = list.map((x, i) => {
+        const theme = ids[i % ids.length];
+        return {
+          id: 'r' + stamp + i,
+          live: 'draft',
+          qs: QS().map((q) => ({ ...q, passage: '', status: q.status === 'ok' ? 'check' : q.status })),
+          room: { ...FRESH(), title: x.name, theme, story: THEMES[theme][2], sample: true },
+        };
+      });
+      return {
+        mine: [...made, ...this.allRooms(s)],
+        scr: 'rooms',
+        split: null,
+        files: [],
+        toast: made.length + (made.length === 1 ? ' room is' : ' rooms are') + ' ready for you to work on.',
+        undoTo: null,
+      };
+    });
   }
   startGen() {
     clearInterval(this.t);
@@ -299,7 +393,7 @@ export default class ProfessorApp extends React.Component {
       r = s.room,
       set = (p) => () => this.setState(p);
     const is = {};
-    ['signin', 'rooms', 'empty', 'add', 'generating', 'customize', 'approve', 'share', 'results'].forEach((k) => {
+    ['signin', 'rooms', 'empty', 'add', 'split', 'generating', 'customize', 'approve', 'share', 'results'].forEach((k) => {
       is[k] = s.scr === k;
     });
     const go = {};
@@ -434,28 +528,34 @@ export default class ProfessorApp extends React.Component {
     const okFiles = s.files.filter((f) => !f.bad),
       cant = !okFiles.length || okFiles.some((f) => f.pct < 100) || !s.noPatient;
     const rooms = [
-      {
-        title: r.title,
-        course: 'Fundamentals of Nursing',
-        theme: r.theme,
-        accent: r.accent,
-        lit: 3,
-        played: s.live === 'live' || s.live === 'closed' ? '24' : '0',
-        playedNote: s.live === 'live' || s.live === 'closed' ? 'of 31 played' : 'played yet',
-        status: { draft: 'Draft', building: 'Being written', live: 'Live', closed: 'Closed' }[s.live],
-        chip: 'chip ' + { draft: 'chip-warn', building: 'chip-off', live: 'chip-ok', closed: 'chip-off' }[s.live],
-        icon: s.live === 'live' ? TICK : FLAG,
-        note:
-          s.live === 'draft'
-            ? need
-              ? need + (need === 1 ? ' question still needs' : ' questions still need') + ' your check'
-              : 'Every question checked'
-            : s.live === 'building'
-              ? 'We\u2019ll email you when it\u2019s ready'
-              : 'Closes January 18 at 11:59 p.m.',
-        action: s.live === 'draft' ? 'Keep working' : s.live === 'building' ? 'See progress' : 'See results',
-        open: () => this.go(s.live === 'draft' ? 'customize' : s.live === 'building' ? 'generating' : 'results'),
-      },
+      ...this.allRooms(s).map((m) => {
+        const left = m.qs.filter((x) => x.status !== 'ok').length,
+          up = m.live === 'live' || m.live === 'closed';
+        return {
+          title: m.room.title,
+          course: 'Fundamentals of Nursing',
+          theme: m.room.theme,
+          accent: m.room.accent,
+          lit: 3,
+          played: up ? '24' : '0',
+          playedNote: up ? 'of 31 played' : 'played yet',
+          status: { draft: 'Draft', building: 'Being written', live: 'Live', closed: 'Closed' }[m.live],
+          chip: 'chip ' + { draft: 'chip-warn', building: 'chip-off', live: 'chip-ok', closed: 'chip-off' }[m.live],
+          icon: m.live === 'live' ? TICK : FLAG,
+          note:
+            m.live === 'draft'
+              ? m.room.sample
+                ? 'Sample questions. Replace them with your own.'
+                : left
+                  ? left + (left === 1 ? ' question still needs' : ' questions still need') + ' your check'
+                  : 'Every question checked'
+              : m.live === 'building'
+                ? 'We\u2019ll email you when it\u2019s ready'
+                : 'Closes January 18 at 11:59 p.m.',
+          action: m.live === 'draft' ? 'Keep working' : m.live === 'building' ? 'See progress' : 'See results',
+          open: () => this.openRoom(m.id, m.live === 'draft' ? 'customize' : m.live === 'building' ? 'generating' : 'results'),
+        };
+      }),
       {
         title: 'After Hours in the Pharmacy',
         course: 'Fundamentals of Nursing',
@@ -539,7 +639,7 @@ export default class ProfessorApp extends React.Component {
         ['results', 'Results'],
       ].map(([k, label]) => ({
         label,
-        cur: s.scr === k || (k === 'add' && is.generating) ? 'step' : 'false',
+        cur: s.scr === k || (k === 'add' && (is.generating || is.split)) ? 'step' : 'false',
         off: (k === 'share' || k === 'results') && s.live !== 'live' && s.live !== 'closed',
         go: go[k],
       })),
@@ -547,10 +647,11 @@ export default class ProfessorApp extends React.Component {
       dragOver: (e) => e.preventDefault(),
       dropFiles: (e) => {
         e.preventDefault();
-        this.addFiles([...e.dataTransfer.files].map((f) => f.name));
+        this.addFiles([...e.dataTransfer.files]);
       },
       chooseFiles: (e) => {
-        this.addFiles([...e.target.files].map((f) => f.name));
+        this.addFiles([...e.target.files]);
+        e.target.value = '';
       },
       sampleFiles: () => this.addFiles(['Fundamentals syllabus.docx', 'Unit 3 quiz.pdf', 'Week 3 slides.pptx']),
       noFiles: !s.files.length,
@@ -561,11 +662,17 @@ export default class ProfessorApp extends React.Component {
         bad: !!f.bad,
         busy: !f.bad && f.pct < 100,
         width: (f.pct || 0) + '%',
-        line: f.bad ? 'Not added' : f.pct < 100 ? 'Uploading, ' + f.pct + '%' : 'Ready',
+        line: f.bad
+          ? 'Not added'
+          : f.pct < 100
+            ? (f.reading ? 'Reading, ' : 'Uploading, ') + f.pct + '%'
+            : f.plan
+              ? 'Ready. ' + f.plan.weeks.length + ' ' + f.plan.label.toLowerCase() + 's found'
+              : 'Ready',
         error:
           f.bad === 'read'
             ? 'We couldn\u2019t read any text in this file. It may be a photo or scan. Try the original document.'
-            : 'We can\u2019t use this file type. Save it as a PDF or Word file and add it again.',
+            : 'We can\u2019t use this file type. Save it as a PDF or a .docx Word file and add it again.',
         rmLabel: 'Remove ' + f.name,
         setKind: (e) => {
           const v = e.target.value;
@@ -579,9 +686,20 @@ export default class ProfessorApp extends React.Component {
       buildWhy: !okFiles.length
         ? 'Add at least one PDF or Word file to continue.'
         : okFiles.some((f) => f.pct < 100)
-          ? 'Wait for the upload to finish.'
+          ? 'Wait until your files are read.'
           : 'Tick the box above to continue.',
-      startGen: () => this.startGen(),
+      startGen: () => this.build(),
+      buildLabel: s.files.some((f) => !f.bad && f.kind === 'overview' && f.plan) ? 'Next: choose your rooms' : 'Write my questions',
+      split: s.split,
+      setSplit: (p) => this.setState((st) => ({ split: { ...st.split, ...p } })),
+      makeRooms: () => this.makeRooms(),
+      oneRoom: () => this.startGen(),
+      clearSamples: () => {
+        const old = s.qs;
+        this.setState({ qs: [], sel: null, draft: null });
+        this.patch({ sample: false });
+        this.say('Sample questions removed. Add your own.', old);
+      },
       genTitle: s.stage > 3 ? 'Your questions are ready to check' : 'Building your room',
       genDone: s.stage > 3,
       genBusy: s.stage <= 3,
@@ -1141,12 +1259,12 @@ export default class ProfessorApp extends React.Component {
                   <span style={{ fontFamily: 'var(--font-display)', fontWeight: '650', fontSize: '22px' }}>
                     {'Drag files here, or choose files'}
                   </span>
-                  <span style={{ color: 'var(--day-ink-soft)' }}>{'PDF or Word (.pdf, .doc, .docx)'}</span>
+                  <span style={{ color: 'var(--day-ink-soft)' }}>{'PDF or Word (.pdf, .docx)'}</span>
                   <input
                     id="file-in"
                     type="file"
                     multiple
-                    accept=".pdf,.doc,.docx"
+                    accept=".pdf,.docx"
                     onChange={vals.chooseFiles}
                     style={{ maxWidth: '260px', minHeight: '44px', paddingTop: '8px' }}
                   />
@@ -1219,7 +1337,7 @@ export default class ProfessorApp extends React.Component {
                     <span>{"My files don't contain patient information"}</span>
                   </label>
                   <button type="button" className="btn btn-primary" disabled={vals.cantBuild} onClick={vals.startGen}>
-                    {'Write my questions'}
+                    {vals.buildLabel}
                   </button>
                   {vals.cantBuild ? (
                     <>
@@ -1229,6 +1347,9 @@ export default class ProfessorApp extends React.Component {
                 </div>
               </main>
             </>
+          ) : null}
+          {vals.is?.split && vals.split ? (
+            <SplitRooms split={vals.split} onChange={vals.setSplit} onMake={vals.makeRooms} onOne={vals.oneRoom} onBack={vals.go.add} />
           ) : null}
           {vals.is?.generating ? (
             <>
@@ -1344,6 +1465,17 @@ export default class ProfessorApp extends React.Component {
                     {'Preview the room'}
                   </button>
                 </div>
+                {vals.room?.sample ? (
+                  <div className="split-note" style={{ display: 'flex', gap: '12px 20px', alignItems: 'center', flexWrap: 'wrap' }}>
+                    <span style={{ flex: '1 1 360px' }}>
+                      <strong>{'These are sample questions.'}</strong>
+                      {' They were not written from your file. Edit them, or clear them and add your own.'}
+                    </span>
+                    <button type="button" className="btn btn-line btn-small" onClick={vals.clearSamples}>
+                      {'Clear the samples'}
+                    </button>
+                  </div>
+                ) : null}
                 <div className="tabs" role="group" aria-label="What to customize">
                   <button type="button" aria-pressed={vals.tab?.questions} onClick={vals.tab?.toQuestions}>
                     {'Questions'}
@@ -2052,8 +2184,7 @@ export default class ProfessorApp extends React.Component {
                           transformOrigin: '0 0',
                         }}
                       >
-                        <StudentGame
-                          preview={true}
+                        <RoomPreview
                           uid={'pv'}
                           start={vals.pvStart}
                           theme={vals.room?.theme}
@@ -2102,8 +2233,7 @@ export default class ProfessorApp extends React.Component {
                       border: '6px solid var(--day-ink)',
                     }}
                   >
-                    <StudentGame
-                      preview={true}
+                    <RoomPreview
                       uid={'ap'}
                       start={'landing'}
                       theme={vals.room?.theme}
