@@ -521,7 +521,7 @@ const SURPRISES = { bones: 'Bones says hi', star: 'Shooting star', lights: 'Ligh
 let S;
 function freshState(keep) {
   return {
-    view: 1, mode: null, scale: 1, total: 1200, left: 1200, startedAt: 0, running: false, ended: false,
+    view: 1, mode: null, scale: 1, total: 1200, left: 1200, endsAt: 0, running: false, ended: false,
     motion: keep ? keep.motion : true, hintsLeft: HINTS, hintsUsed: 0,
     flags: new Set(), bag: [], seen: new Set(), found: new Set(),
     P: quiz.fresh(),
@@ -680,10 +680,13 @@ function startClock() {
   clearInterval(ticker);
   ticker = setInterval(() => {
     if (!S.running) return;
-    S.left--; paintClock();
+    const was = S.left; S.left = Math.ceil((S.endsAt - Date.now()) / 1000);   // from the time of day, so a sleeping tab cannot slow the clock
+    if (S.left === was) return;
+    paintClock();
     if (S.left <= 0) { finish(false); return; }
-    if (S.left === 300 || S.left === 60) { sound.play('warn'); say(S.left === 300 ? '5 minutes left' : '1 minute left'); } else if (S.left <= 10) sound.play('tick');
-  }, 1000);
+    const past = [60, 300].find((m) => was > m && S.left <= m);
+    if (past) { sound.play('warn'); say(past === 300 ? '5 minutes left' : '1 minute left'); } else if (S.left <= 10) sound.play('tick');
+  }, 250);
 }
 
 /* ---------------------------------------------------------------------------
@@ -761,7 +764,7 @@ function puzzleFoot(type, checkLabel) {
   if (p.fb) {
     const kind = p.fb.kind, icon = kind === 'ok' ? 'M8 14.5l4.5 4.5L20.5 10' : kind === 'empty' ? 'M14 8v7M14 19.5v.1' : 'M9.5 9.5l9 9M18.5 9.5l-9 9';
     const title = { ok: q.find ? 'Chart found' : p.more ? 'Correct' : 'Correct, it\u2019s open', no: 'Not yet', out: 'Here\u2019s the answer', empty: 'Almost there' }[kind];
-    h += `<div class="fb" data-kind="${kind}" id="fb" tabindex="-1"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12.5" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="${icon}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>${title}</b><p>${esc(p.fb.text)}</p></div>${p.done && !p.more ? `<div class="piece"><span class="digit" data-on="true">${p.digit}</span>Code piece</div>` : ''}</div>`;
+    h += `<div class="fb" data-kind="${kind}" id="fb" tabindex="-1"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12.5" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="${icon}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>${title}</b><p>${esc(p.fb.text)}</p>${quiz.extra(p)}</div>${p.done && !p.more ? `<div class="piece"><span class="digit" data-on="true">${p.digit}</span>Code piece</div>` : ''}</div>`;
   }
   if (p.done && p.more) h += `<button type="button" class="btn btn-lamp" data-act="nextq" data-arg="${type}" data-k="nextq">Next question</button>`;
   else if (p.done) h += `<button type="button" class="btn btn-lamp" data-act="done" data-k="done">${has('ready') ? 'Go to the exit door' : 'Take the number and keep looking'}</button>`;
@@ -772,9 +775,10 @@ function useHint(type) { const p = S.P[type]; if (p.hint || !S.hintsLeft) return
 function notReady(type, text) { S.P[type].fb = { kind: 'empty', text }; drawCu(); say('Almost there. ' + text); }
 async function submit(type, answer) {
   const p = S.P[type]; if (p.busy || p.done) return;
-  p.busy = true; drawCu();
+  p.busy = true; quiz.before(S, type, answer); drawCu();
   let r; try { r = await checkAnswer(QUESTIONS[type].id, answer); } catch (e) { p.busy = false; return notReady(type, 'We could not check your answer. Check your connection and try again.'); }
   p.busy = false; if (S.ended) return;
+  quiz.after(S, type, r);
   if (r.result === 'no') { p.wrong++; p.fb = { kind: 'no', text: `${r.message} ${r.triesLeft} ${r.triesLeft === 1 ? 'try' : 'tries'} left.` }; sound.play('no'); }
   else {
     p.done = true; p.digit = r.digit; p.key = r.answer;
@@ -786,11 +790,17 @@ async function submit(type, answer) {
   }
   if (S.cu) { drawCu(); const fb = $('#fb'); if (fb) fb.focus({ preventScroll: true }); if (fb && fb.scrollIntoView) fb.scrollIntoView({ block: 'nearest' }); }
   const title = { ok: QUESTIONS[type].find ? 'Chart found.' : 'Correct, it\u2019s open.', no: 'Not yet.', out: 'Here\u2019s the answer.' }[p.fb.kind];
-  say(`${title} ${p.fb.text}${isDone(type) ? ` Code number ${p.digit} found. ${solved()} of 5.${has('ready') ? ' You have every number. Go to the exit door.' : ''}` : ''}`);
+  say(`${title} ${p.fb.text} ${quiz.spoken(p)}${isDone(type) ? ` Code number ${p.digit} found. ${solved()} of 5.${has('ready') ? ' You have every number. Go to the exit door.' : ''}` : ''}`);
 }
 
 const LABEL = quiz.custom ? 'The label says: Practice bottle. Not real medicine.' : 'The label says: Amoxicillin oral suspension, 250 mg per 5 mL.';
 let vault = null;
+/* The clock waits while the code is checked, and stops for good when it is right. */
+async function tryExit(code) {
+  S.running = false; let ok = false;
+  try { ok = await checkExitCode(code); } finally { if (!ok && !S.ended) S.running = true; }
+  return ok;
+}
 const CU = {
   /* --- Scrub corner --- */
   ppe: {
@@ -929,7 +939,7 @@ const CU = {
       vault = mountVault($('#vault'), {
         digits: ORDER.map((t) => S.P[t].digit), motion: S.motion, onBack: () => closeCu(),
         sound: (n) => sound.play({ key: 'key', del: 'del', no: 'no', unlock: 'vunlock', open: 'vopen' }[n]),
-        onSubmit: (code) => checkExitCode(code), onOpen: () => finish(true),
+        onSubmit: tryExit, onOpen: () => finish(true),
       });
     },
     act() {},
@@ -965,7 +975,7 @@ const CU = {
     title: 'Supply cabinet', kicker: () => has('unlocked') ? QUESTIONS.select.kind : 'Look closer',
     body(just) {
       const p = S.P.select, q = QUESTIONS.select, open = has('unlocked'), chosen = p.done ? p.key : p.ans;
-      const cards = q.items.map(([id, t], i) => `<button type="button" class="card" role="checkbox" aria-checked="${chosen.includes(id)}" data-act="card" data-arg="${id}" data-k="card-${id}"${p.done ? ' disabled' : ''}${p.done && p.key.includes(id) ? ' data-res="ok"' : ''}><small>ROOM ${i + 1}</small><span>${esc(t)}</span><span class="stick">CONTACT</span></button>`).join('');
+      const cards = !open ? '' : q.items.map(([id, t], i) => `<button type="button" class="card" role="checkbox" aria-checked="${chosen.includes(id)}" data-act="card" data-arg="${id}" data-k="card-${id}"${p.done ? ' disabled' : ''}${p.done && p.key.includes(id) ? ' data-res="ok"' : ''}><small>ROOM ${i + 1}</small><span>${esc(t)}</span><span class="stick">CONTACT</span></button>`).join('');
       const lock = open ? '' : `<button type="button" class="cab-lock" data-act="lock" data-k="lock" aria-label="Padlock">${ICON.padlock}</button>`;
       const side = open ? `<p class="tip">${p.done ? 'The cards with a contact sign are the right ones.' : 'Inside are four door cards. Tap every card that needs a contact precautions sign.'}</p>${puzzleFoot('select')}`
         : sayBox(S.says.cabinet || 'The supply cabinet is closed with a padlock. Behind the glass you can see a stack of door cards.', inBag('key') ? useBtn('key', 'Use the small brass key') : '');
@@ -1088,8 +1098,8 @@ function openMenu() {
 <div><label class="switch"><input type="checkbox" role="switch" data-sound${sound.on ? ' checked' : ''}><span><strong>Sound effects</strong><small>Off until you turn it on.</small></span></label>
 <label class="switch"><input type="checkbox" role="switch" data-amb${sound.amb ? ' checked' : ''}><span><strong>Background sound</strong><small>Plays only while sound is on.</small></span></label>
 <label class="switch"><input type="checkbox" role="switch" data-motion${S.motion ? ' checked' : ''}><span><strong>Room animation</strong><small>Turn it off for a still room.</small></span></label></div>
-<button type="button" class="btn btn-lamp" data-close>Keep playing</button><button type="button" class="btn btn-night" data-do="leave">Leave the room</button>
-<button type="button" class="btn btn-night" data-do="solve">Prototype only: solve every puzzle</button><button type="button" class="btn btn-night" data-do="timeout">Prototype only: run out the clock</button>`;
+<button type="button" class="btn btn-lamp" data-close>Keep playing</button><button type="button" class="btn btn-night" data-do="leave">Leave the room</button>${quiz.cfg && quiz.cfg.preview ? `
+<button type="button" class="btn btn-night" data-do="solve">Preview only: solve every puzzle</button><button type="button" class="btn btn-night" data-do="timeout">Preview only: run out the clock</button>` : ''}`;
   d.showModal(); $('h2', d).focus();
 }
 el.dlgMenu.addEventListener('change', (e) => {
@@ -1119,7 +1129,7 @@ function begin() {
   el.intro.hidden = true; el.end.hidden = true; el.game.hidden = false; el.cuWrap.hidden = true; el.stage.inert = false; el.goLeft.parentElement.inert = false; el.toast.innerHTML = '';
   el.app.dataset.motion = S.motion ? 'on' : 'off';
   S.mode = null; paintBag(); paintHud(); paintClock(); paintWhere(); fit();
-  S.running = true; S.startedAt = Date.now(); startClock(); sound.play('start'); sound.air(true);
+  S.running = true; S.endsAt = Date.now() + S.total * 1000; startClock(); sound.play('start'); sound.air(true);
   el.roomH.focus({ preventScroll: true });
   toast('The door just locked. Look around: swipe or use the arrows to turn, and tap things to look closer.', 7000);
 }
@@ -1134,7 +1144,7 @@ function finish(won) {
   el.end.innerHTML = `<div class="cover">${coverArt(won, won ? ORDER.map((t) => S.P[t].digit) : null)}</div><div class="page"><div><h1 tabindex="-1">${won ? 'You\u2019re out!' : 'Time ran out'}</h1><p class="soft" style="margin-top:8px">${won ? 'The door swings open and the hallway lights come on.' : `${k === 5 ? 'You had every number and only the door was left.' : `You were ${5 - k === 1 ? 'one number' : (5 - k) + ' numbers'} away.`} You know the room now, so the next run will be quicker.`}</p></div>
 <dl class="stats">${stats.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>
 ${!won ? '<button type="button" class="btn btn-lamp" data-again>Try the room again</button>' : ''}
-${missed.length ? `<section style="display:grid;gap:12px"><div class="review-top"><h2 style="font:650 22px/1.2 var(--font-display)">${quiz.atEnd ? 'Review your answers' : won ? 'Review what you missed' : 'Look these over first'}</h2>${missed.length > 1 ? `<div class="pager"><button type="button" class="btn btn-night btn-icon" data-page="-1" aria-label="Previous question">${ICON.prev}</button><span role="status">1 of ${missed.length}</span><button type="button" class="btn btn-night btn-icon" data-page="1" aria-label="Next question">${ICON.next}</button></div>` : ''}</div><ul class="review">${missed.map((t, i) => `<li${i ? ' hidden' : ''}><strong>${esc(t.prompt)}</strong><p><b class="ans">Answer: </b>${esc(t.answer)}</p><p>${esc(t.expl)}</p></li>`).join('')}</ul></section>` : won ? '<p>You got every question right the first time. Nothing to review.</p>' : ''}
+${missed.length ? `<section style="display:grid;gap:12px"><div class="review-top"><h2 style="font:650 22px/1.2 var(--font-display)">${quiz.atEnd ? 'Review your answers' : won ? 'Review what you missed' : 'Look these over first'}</h2>${missed.length > 1 ? `<div class="pager"><button type="button" class="btn btn-night btn-icon" data-page="-1" aria-label="Previous question">${ICON.prev}</button><span role="status">1 of ${missed.length}</span><button type="button" class="btn btn-night btn-icon" data-page="1" aria-label="Next question">${ICON.next}</button></div>` : ''}</div><ul class="review">${missed.map((t, i) => `<li${i ? ' hidden' : ''}>${quiz.review(t)}</li>`).join('')}</ul></section>` : won ? '<p>You got every question right the first time. Nothing to review.</p>' : ''}
 ${won ? '<button type="button" class="btn btn-lamp" data-again>Play the room again</button>' : ''}</div>`;
   el.game.hidden = true; el.end.hidden = false; $('h1', el.end).focus({ preventScroll: true });
   if (won && !still()) confetti();
@@ -1177,12 +1187,14 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('visibilitychange', () => sound.air(S.running));
 /* ---------------------------------------------------------------------------
    FIT TO THE WINDOW
-   Nothing scrolls. On a big window the whole game is drawn larger. A close-up,
-   dialog or full screen that is too tall first gets a tighter layout
-   ([data-tight] in room.css), then shrinks until it fits. Below MIN_ZOOM the
-   text would be too small to read, so there it may scroll, as a safety net.
+   The room never scrolls. On a big window the whole game is drawn larger. A
+   close-up, dialog or full screen that is too tall first gets a tighter layout
+   ([data-tight] in room.css). On a phone it then scrolls at full size. On a
+   bigger screen it shrinks a little, down to MIN_ZOOM, and scrolls after that.
+   Only the exit keypad always shrinks to fit.
    --------------------------------------------------------------------------- */
-const MIN_ZOOM = 0.6;
+const MIN_ZOOM = 0.9;
+const onPhone = () => Math.min(innerWidth, innerHeight) <= 600;
 let fitted = null, fitTight = false, fitZoom = 1;
 function fitPanel() {
   const d = $('dialog[open]'), cu = $('.cu', el.cuWrap), page = $('.screen:not([hidden]) > .page');
@@ -1194,7 +1206,8 @@ function fitPanel() {
   const over = () => { box.toggleAttribute('data-tight', fitTight); body.style.zoom = fitZoom === 1 ? '' : fitZoom; body.style.setProperty('--own-zoom', fitZoom); return box.scrollHeight > box.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1; };
   if (!over()) return;
   if (!fitTight) { fitTight = true; fitZoom = 1; if (!over()) return; }
-  let lo = MIN_ZOOM, hi = fitZoom;
+  if (onPhone() && !$('.vk', box)) return;   // on a phone the panel scrolls and the text keeps its size
+  let lo = onPhone() ? 0.6 : MIN_ZOOM, hi = fitZoom;
   for (let i = 0; i < 7; i++) { fitZoom = (lo + hi) / 2; if (over()) hi = fitZoom; else lo = fitZoom; }
   fitZoom = lo; over();
 }
